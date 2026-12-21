@@ -87,7 +87,7 @@ func multistatusWith(prop string) string {
 // href or a home-set href on another server ends discovery, and that server
 // never receives the password.
 func TestDiscoveryKeepsCredentialsOnOrigin(t *testing.T) {
-	policy := netpolicy.Policy{AllowedCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
+	policy := netpolicy.Policy{PrivateCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}, AllowHTTP: true}
 	for _, tc := range []struct {
 		name string
 		h    func(other string) func(w http.ResponseWriter, r *http.Request)

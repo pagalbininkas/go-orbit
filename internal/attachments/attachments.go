@@ -423,7 +423,7 @@ func isAPIError(err error) bool {
 
 func fetchError(err error) error {
 	switch {
-	case errors.Is(err, netpolicy.ErrDestinationBlocked):
+	case netpolicy.Refused(err):
 		return domain.Invalid("url", "the URL points to a private, local or otherwise forbidden address, so it was not fetched")
 	case errors.Is(err, netpolicy.ErrTooLarge):
 		return ErrTooLarge()

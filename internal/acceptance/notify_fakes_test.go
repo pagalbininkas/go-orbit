@@ -87,7 +87,7 @@ func countRows(t *testing.T, e *apptest.Env, q string, args ...any) int {
 
 func loopbackFetch() apptest.Option {
 	return apptest.WithOptions(func(o *app.Options) {
-		o.FetchPolicy = netpolicy.Policy{AllowedCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
+		o.FetchPolicy = netpolicy.Policy{PrivateCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
 	})
 }
 

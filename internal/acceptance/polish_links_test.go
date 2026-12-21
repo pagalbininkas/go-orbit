@@ -45,7 +45,7 @@ func TestLinkPreviews(t *testing.T) {
 	defer page.Close()
 	e := start(t,
 		apptest.WithOptions(func(o *app.Options) {
-			o.FetchPolicy = netpolicy.Policy{AllowedCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}}
+			o.FetchPolicy = netpolicy.Policy{PrivateCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}}
 		}),
 		apptest.WithConfig(func(c *config.Config) { c.Links.PerMinute = 3 }))
 	c := e.Admin

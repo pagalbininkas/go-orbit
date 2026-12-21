@@ -163,7 +163,7 @@ func (l *lockedBuffer) String() string {
 func webhookEnv(t *testing.T) (*apptest.Env, *lockedBuffer) {
 	logs := &lockedBuffer{}
 	e := start(t, apptest.WithOptions(func(o *app.Options) {
-		o.FetchPolicy = netpolicy.Policy{AllowedCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
+		o.FetchPolicy = netpolicy.Policy{PrivateCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
 		o.Log = slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	}), apptest.WithConfig(func(c *config.Config) { c.Webhooks.MaxAttempts = 3 }))
 	return e, logs

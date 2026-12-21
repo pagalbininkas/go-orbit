@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/netip"
 	"time"
 
 	"github.com/aurimasniekis/go-orbit/internal/audit"
@@ -30,19 +29,11 @@ func wirePeople(a *App, s *Services) error {
 	if err != nil {
 		return err
 	}
-	// Webhooks may reach the operator's listed private ranges; metadata
-	// addresses stay blocked whatever is listed.
-	policy := a.fetchPolicy
-	for _, c := range a.Cfg.Webhooks.AllowedCIDRs {
-		if pre, err := netip.ParsePrefix(c); err == nil {
-			policy.PrivateCIDRs = append(policy.PrivateCIDRs, pre)
-		}
-	}
-	ps := people.New(s.Deps, box, policy)
+	ps := people.New(s.Deps, box, a.outbound.Webhooks)
 	s.People = ps
 	d := s.Deps
 	d.Notifier = lazyNotifier{s}
-	ws := webhooks.New(d, webhooks.Options{People: ps, Items: s.Items, Policy: policy, PublicURL: a.Cfg.HTTP.PublicURL,
+	ws := webhooks.New(d, webhooks.Options{People: ps, Items: s.Items, Policy: a.outbound.Webhooks, PublicURL: a.Cfg.HTTP.PublicURL,
 		Version: a.Version, MaxAttempts: a.Cfg.Webhooks.MaxAttempts, Retention: a.Cfg.Webhooks.Retention, Log: a.Log})
 	s.Items.Mentions = ws
 	a.Auth.OnUserCreated(ps.CreateHumanTx)

@@ -90,19 +90,9 @@ func Verify(header string, body []byte, secret string, now time.Time, tolerance 
 // environment proxies are ignored, redirects are never followed and the whole
 // exchange is bounded by Timeout.
 func newClient(p netpolicy.Policy) *http.Client {
-	d := p.Dialer(Timeout)
-	tr := &http.Transport{
-		Proxy:                 nil,
-		DialContext:           d.DialContext,
-		TLSHandshakeTimeout:   Timeout,
-		ResponseHeaderTimeout: Timeout,
-		MaxIdleConns:          8,
-		IdleConnTimeout:       30 * time.Second,
-		ForceAttemptHTTP2:     true,
-	}
-	return &http.Client{Transport: tr, Timeout: Timeout, CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}}
+	c := p.Client(Timeout)
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return c
 }
 
 // result is one attempt's outcome. Err is a sanitised description: never a
@@ -159,7 +149,7 @@ func (s *Service) post(ctx context.Context, d *people.Destination, deliveryID, e
 	lat := time.Since(start)
 	if err != nil {
 		r := result{Latency: lat, Err: transportMessage(err)}
-		r.Blocked = errors.Is(err, netpolicy.ErrDestinationBlocked)
+		r.Blocked = netpolicy.Refused(err)
 		return r
 	}
 	defer resp.Body.Close()
@@ -181,12 +171,19 @@ func (s *Service) post(ctx context.Context, d *people.Destination, deliveryID, e
 	return r
 }
 
+// blockedMessage says why the policy refused a destination. It never names the
+// address a host resolved to.
 func blockedMessage(err error) string {
-	msg := err.Error()
-	if i := strings.Index(msg, ": "); i >= 0 {
-		return "destination blocked by the network policy: " + msg[i+2:]
+	const blocked = "destination blocked by the network policy"
+	switch {
+	case errors.Is(err, netpolicy.ErrBlockedAddress):
+		return blocked + ": private, local or otherwise forbidden address"
+	case errors.Is(err, netpolicy.ErrScheme):
+		return blocked + ": only http and https URLs are allowed"
+	case errors.Is(err, netpolicy.ErrInvalidURL):
+		return blocked + ": the URL is not valid"
 	}
-	return "destination blocked by the network policy"
+	return blocked
 }
 
 // transportMessage describes a transport error without the URL (which may
@@ -196,13 +193,8 @@ func transportMessage(err error) string {
 	var certErr *tls.CertificateVerificationError
 	var netErr net.Error
 	switch {
-	case errors.Is(err, netpolicy.ErrDestinationBlocked):
-		// The dial error text is "… destination blocked: <reason>".
-		msg := err.Error()
-		if i := strings.LastIndex(msg, netpolicy.ErrDestinationBlocked.Error()); i >= 0 {
-			return "destination blocked by the network policy" + strings.TrimPrefix(msg[i:], netpolicy.ErrDestinationBlocked.Error())
-		}
-		return "destination blocked by the network policy"
+	case netpolicy.Refused(err):
+		return blockedMessage(err)
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
 		return "timed out after " + Timeout.String()
 	case errors.As(err, &dnsErr):

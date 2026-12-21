@@ -69,7 +69,7 @@ func wireNotify(a *App, s *Services) error {
 				subject = c.HTTP.PublicURL
 			}
 		}
-		ps, err := push.New(systemCtx(context.Background()), d, push.Options{Box: box, Subject: subject, Policy: a.fetchPolicy, ExtraHosts: a.Cfg.Push.AllowedHosts, Log: a.Log})
+		ps, err := push.New(systemCtx(context.Background()), d, push.Options{Box: box, Subject: subject, Policy: a.outbound.Push, ExtraHosts: a.Cfg.Push.AllowedHosts, Log: a.Log})
 		if err != nil {
 			return err
 		}

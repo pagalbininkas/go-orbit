@@ -398,7 +398,7 @@ func (s *Service) Send(ctx context.Context, d notify.Delivery) (string, error) {
 		if errors.Is(err, context.DeadlineExceeded) {
 			return "", &notify.RetryError{Reason: "the push service timed out"}
 		}
-		if errors.Is(err, netpolicy.ErrDestinationBlocked) {
+		if netpolicy.Refused(err) {
 			return "", &notify.PermanentError{Reason: "the push service address is not allowed"}
 		}
 		var ue *url.Error

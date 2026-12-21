@@ -74,7 +74,7 @@ func (d *docServer) pool() *x509.CertPool {
 	return p
 }
 
-var loopbackPolicy = netpolicy.Policy{AllowedCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}}
+var loopbackPolicy = netpolicy.Policy{PrivateCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128")}}
 
 // cimdEnv is an OAuth environment with metadata documents on.
 func cimdEnv(t *testing.T) (*oauthEnv, *docServer) {
@@ -297,7 +297,7 @@ func TestCIMDRealPolicyRefusesPrivateAddresses(t *testing.T) {
 	id := d.url("/client.json")
 	d.serve("/client.json", chatGPTDoc(id))
 	_, err := e.s.ResolveOAuthClient(context.Background(), id)
-	if me := metaErr(t, err); !strings.Contains(me.Reason, "public address") || me.Transient || !errors.Is(err, netpolicy.ErrDestinationBlocked) {
+	if me := metaErr(t, err); !strings.Contains(me.Reason, "public address") || me.Transient || !errors.Is(err, netpolicy.ErrBlockedAddress) {
 		t.Fatalf("%+v", me)
 	}
 	if d.hits.Load() != 0 {
@@ -305,13 +305,13 @@ func TestCIMDRealPolicyRefusesPrivateAddresses(t *testing.T) {
 	}
 	for _, host := range []string{"https://localhost/c.json", "https://169.254.169.254/c.json", "https://10.0.0.1/c.json", "https://[::1]/c.json"} {
 		_, err := e.s.ResolveOAuthClient(context.Background(), host)
-		if !errors.Is(err, netpolicy.ErrDestinationBlocked) {
+		if !errors.Is(err, netpolicy.ErrBlockedAddress) {
 			t.Errorf("%s: %v", host, err)
 		}
 	}
 	// A name that resolves to loopback is refused at dial time.
 	_, err = e.s.ResolveOAuthClient(context.Background(), strings.Replace(id, "127.0.0.1", "localhost.", 1))
-	if !errors.Is(err, netpolicy.ErrDestinationBlocked) {
+	if !errors.Is(err, netpolicy.ErrBlockedAddress) {
 		t.Errorf("localhost.: %v", err)
 	}
 }

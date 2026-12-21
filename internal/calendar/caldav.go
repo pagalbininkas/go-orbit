@@ -63,7 +63,7 @@ func (c *CalDAV) String() string { return "caldav(" + c.home.Host + ")" }
 // transportError hides transport errors, whose text contains URLs.
 func transportError(ctx context.Context, err error) *Error {
 	switch {
-	case errors.Is(err, netpolicy.ErrDestinationBlocked):
+	case netpolicy.Refused(err):
 		return &Error{Kind: KindBlocked, Msg: "the calendar server's address is not allowed (a private, local or cloud metadata address; " +
 			"private ranges can be allowed with calendar.allowed_cidrs)"}
 	case ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded):

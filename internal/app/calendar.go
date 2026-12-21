@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"net/netip"
 	"net/url"
 	"time"
 
@@ -28,16 +27,8 @@ func wireCalendar(a *App, s *Services) error {
 		return err
 	}
 	c := a.Cfg.Calendar
-	// CalDAV servers may sit on the operator's listed private ranges (a home
-	// Nextcloud or Radicale); metadata addresses stay blocked whatever is listed.
-	policy := a.fetchPolicy
-	for _, cidr := range c.AllowedCIDRs {
-		if pre, err := netip.ParsePrefix(cidr); err == nil {
-			policy.PrivateCIDRs = append(policy.PrivateCIDRs, pre)
-		}
-	}
 	redirect, _ := url.JoinPath(a.Cfg.HTTP.PublicURL, api.Prefix, "calendar/google/callback")
-	cs := calendar.New(s.Deps, calendar.Options{Box: box, Policy: policy, Items: s.Items, MaxAttempts: c.MaxAttempts, Log: a.Log,
+	cs := calendar.New(s.Deps, calendar.Options{Box: box, Policy: a.outbound.Calendar, Items: s.Items, MaxAttempts: c.MaxAttempts, Log: a.Log,
 		Build: calendar.BuildOptions{PublicURL: a.Cfg.HTTP.PublicURL, Loc: s.Loc, DefaultDuration: c.DefaultDuration, MarkCompleted: c.Completed == "mark"},
 		Google: calendar.GoogleConfig{ClientID: c.Google.ClientID, ClientSecret: c.Google.ClientSecret, AuthURL: c.Google.AuthURL,
 			TokenURL: c.Google.TokenURL, RevokeURL: c.Google.RevokeURL, APIBaseURL: c.Google.APIBaseURL, RedirectURL: redirect}})

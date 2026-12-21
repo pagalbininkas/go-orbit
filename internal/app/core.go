@@ -31,7 +31,7 @@ func wireCore(a *App, s *Services) error {
 	s.Items.TrashRetention = a.Cfg.Trash.Retention
 	s.Labels = labels.New(d)
 	s.Views = views.New(d)
-	s.Attachments = attachments.New(d, blob.Local{Dir: a.Cfg.Storage.Path}, a.Cfg.Storage.MaxUploadBytes, a.fetchPolicy, a.Log)
+	s.Attachments = attachments.New(d, blob.Local{Dir: a.Cfg.Storage.Path}, a.Cfg.Storage.MaxUploadBytes, a.outbound.Attachments, a.Log)
 	s.Attachments.PublicURL = a.Cfg.HTTP.PublicURL
 	s.Attachments.Principals = a.Auth.PrincipalFor
 	att := &httpapi.Attachments{Svc: s.Attachments}

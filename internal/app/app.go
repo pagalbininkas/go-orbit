@@ -43,7 +43,8 @@ type Options struct {
 	BreakGlassAdmin string
 	// FetchPolicy guards URL fetches made for users (attachment uploads by
 	// URL). The zero value allows public destinations only; tests allow
-	// loopback through AllowedCIDRs.
+	// loopback through PrivateCIDRs. AllowHTTP is ignored: each feature sets
+	// its own (see newOutboundPolicies).
 	FetchPolicy netpolicy.Policy
 	// OAuthMetadataRootCAs replaces the system roots for OAuth client
 	// metadata document fetches (tests serve documents over httptest TLS).
@@ -68,11 +69,11 @@ type App struct {
 	// PulseSink overrides the Pulse connection (tests).
 	PulseSink events.Sink
 
-	ready       atomic.Bool
-	readiness   []ReadinessCheck
-	jobs        []Job
-	handler     http.Handler
-	fetchPolicy netpolicy.Policy
+	ready     atomic.Bool
+	readiness []ReadinessCheck
+	jobs      []Job
+	handler   http.Handler
+	outbound  outboundPolicies
 	// onShutdown runs when shutdown begins (ends long-lived streams).
 	onShutdown []func()
 }
@@ -103,7 +104,7 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Cfg: cfg, Log: o.Log, Metrics: obs.NewMetrics(o.Version), DB: db, Clock: o.Clock, Version: o.Version, fetchPolicy: o.FetchPolicy}
+	a := &App{Cfg: cfg, Log: o.Log, Metrics: obs.NewMetrics(o.Version), DB: db, Clock: o.Clock, Version: o.Version, outbound: newOutboundPolicies(o.FetchPolicy, &cfg)}
 	a.readiness = append(a.readiness, ReadinessCheck{Name: "database", Required: true, Check: db.Ping})
 	if err := a.wire(o); err != nil {
 		db.Close()

@@ -89,7 +89,7 @@ type env struct {
 }
 
 // newEnv serves pages from a loopback test server, allowed through
-// AllowedCIDRs; a second server stands for a disallowed destination.
+// PrivateCIDRs; a second server stands for a disallowed destination.
 func newEnv(t *testing.T, perMinute int, handler http.HandlerFunc) *env {
 	t.Helper()
 	e := &env{clk: clock.NewFake(time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC))}
@@ -105,7 +105,7 @@ func newEnv(t *testing.T, perMinute int, handler http.HandlerFunc) *env {
 		handler(w, r)
 	}))
 	t.Cleanup(e.srv.Close)
-	policy := netpolicy.Policy{AllowedCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}}
+	policy := netpolicy.Policy{PrivateCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}, AllowHTTP: true}
 	e.svc = New(domain.Deps{DB: db, Clock: e.clk}, Options{Enabled: true, PerMinute: perMinute, Policy: policy, Version: "1.2.3"})
 	e.svc.client.Timeout = time.Second // Timeout in production; shorter keeps the slow-server case quick
 	e.ctx = auth.WithPrincipal(ctx, &auth.Principal{Kind: auth.KindUser, UserID: "usr_ann"})

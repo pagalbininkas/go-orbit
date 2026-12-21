@@ -201,7 +201,7 @@ func TestTelegramCalendarButtonAndLinkRateLimit(t *testing.T) {
 	f := newFakeTelegram(t)
 	dav := newFakeCalDAV(t)
 	e := telegramEnv(t, f, "polling", apptest.WithOptions(func(o *app.Options) {
-		o.FetchPolicy = netpolicy.Policy{AllowedCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
+		o.FetchPolicy = netpolicy.Policy{PrivateCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
 		o.Log = slog.New(slog.DiscardHandler)
 	}), apptest.WithConfig(func(c *config.Config) { c.Calendar.MaxAttempts = 3 }))
 	c := e.Admin

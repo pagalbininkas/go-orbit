@@ -304,6 +304,8 @@ at once.
 **Decision.** Every request to a user-supplied address goes through `internal/platform/netpolicy`: public addresses
 only, checked on the resolved address at connect time, redirects re-checked. `webhooks.allowed_cidrs` and
 `calendar.allowed_cidrs` open private ranges for one purpose each and never open link-local or metadata addresses.
+The address rules are go-x's `netpolicy`; the listed ranges map to its `PrivatePrefixes`, never to `AllowPrefixes`,
+which would open metadata addresses too.
 **Why.** Checking at connect time also covers DNS rebinding and redirects. Separate allow-lists keep a LAN bot from
 widening what a calendar account can reach.
 **Rejected.** Validating the URL once when it is saved, and one global allow-list.

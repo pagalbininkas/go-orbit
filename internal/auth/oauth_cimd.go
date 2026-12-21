@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/tls"
 	"crypto/x509"
 	"database/sql"
 	"encoding/json"
@@ -135,18 +134,9 @@ func (f *MetadataFetcher) timeout() time.Duration {
 func (f *MetadataFetcher) httpClient() *http.Client {
 	f.once.Do(func() {
 		t := f.timeout()
-		d := f.Policy.Dialer(t)
-		tr := &http.Transport{
-			Proxy:                  nil, // a proxy would bypass the dial-time address check
-			DialContext:            d.DialContext,
-			TLSClientConfig:        &tls.Config{RootCAs: f.RootCAs, MinVersion: tls.VersionTLS12},
-			TLSHandshakeTimeout:    t,
-			ResponseHeaderTimeout:  t,
-			MaxResponseHeaderBytes: 32 << 10,
-			MaxIdleConns:           4,
-			IdleConnTimeout:        30 * time.Second,
-			ForceAttemptHTTP2:      true,
-		}
+		tr := f.Policy.Transport(t)
+		tr.TLSClientConfig.RootCAs = f.RootCAs
+		tr.MaxResponseHeaderBytes = 32 << 10
 		f.client = &http.Client{Transport: tr, Timeout: t, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}}
@@ -178,7 +168,7 @@ func (f *MetadataFetcher) Fetch(ctx context.Context, rawURL string) ([]byte, htt
 	req.Header.Set("User-Agent", "Orbit/1 (OAuth client metadata)")
 	resp, err := f.httpClient().Do(req) //nolint:gosec // destination checked by the policy on every dial
 	if err != nil {
-		if errors.Is(err, netpolicy.ErrDestinationBlocked) {
+		if netpolicy.Refused(err) {
 			return nil, nil, &ClientMetadataError{Reason: "the client_id URL does not point to a public address", Err: err}
 		}
 		return nil, nil, &ClientMetadataError{Reason: "Orbit could not fetch the app's metadata document", Transient: true, Err: err}

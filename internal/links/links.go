@@ -306,7 +306,7 @@ func (s *Service) fetch(ctx context.Context, key string, u *url.URL) *Preview {
 func failure(err error) string {
 	var ne net.Error
 	switch {
-	case errors.Is(err, netpolicy.ErrDestinationBlocked):
+	case netpolicy.Refused(err):
 		return ErrBlocked
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, os.ErrDeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
 		return ErrTimeout

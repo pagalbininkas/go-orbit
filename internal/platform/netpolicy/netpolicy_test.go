@@ -7,18 +7,30 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/aurimasniekis/go-orbit/internal/platform/netpolicy"
 )
 
+// loopback is a policy for test servers: plain http, and the listed ranges.
+func loopback(cidrs ...string) netpolicy.Policy {
+	p := netpolicy.Policy{AllowHTTP: true}
+	for _, c := range cidrs {
+		p.PrivateCIDRs = append(p.PrivateCIDRs, netip.MustParsePrefix(c))
+	}
+	return p
+}
+
 func TestCheckAddr(t *testing.T) {
 	var p netpolicy.Policy
 	for _, s := range []string{"127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.1.1", "0.0.0.0",
 		"::1", "fd00:ec2::254", "fe80::1", "::ffff:127.0.0.1", "64:ff9b::a00:1", "2002:c0a8:101::", "224.0.0.1", "::", "fc00::1"} {
-		if err := p.CheckAddr(netip.MustParseAddr(s)); !errors.Is(err, netpolicy.ErrDestinationBlocked) {
+		if err := p.CheckAddr(netip.MustParseAddr(s)); !errors.Is(err, netpolicy.ErrBlockedAddress) {
 			t.Errorf("%s allowed", s)
 		}
 	}
@@ -27,7 +39,7 @@ func TestCheckAddr(t *testing.T) {
 			t.Errorf("%s blocked: %v", s, err)
 		}
 	}
-	allow := netpolicy.Policy{AllowedCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
+	allow := netpolicy.Policy{PrivateCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
 	if err := allow.CheckAddr(netip.MustParseAddr("127.0.0.1")); err != nil {
 		t.Fatal(err)
 	}
@@ -44,18 +56,18 @@ func TestCheckURL(t *testing.T) {
 	}
 }
 
-func TestFetchRefusesLoopbackAndRedirectsToIt(t *testing.T) {
+func TestFetchRefusesLoopback(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "secret") }))
 	defer srv.Close()
-	var p netpolicy.Policy
+	p := netpolicy.Policy{AllowHTTP: true}
 	_, err := p.Fetch(t.Context(), p.Client(5*time.Second), srv.URL+"/x", 1024)
-	if !errors.Is(err, netpolicy.ErrDestinationBlocked) {
+	if !errors.Is(err, netpolicy.ErrBlockedAddress) {
 		t.Fatalf("loopback fetched: %v", err)
 	}
 	// A hostname resolving to loopback is refused at dial time.
 	u, _ := url.Parse(srv.URL)
 	_, err = p.Fetch(t.Context(), p.Client(5*time.Second), "http://localhost.:"+u.Port()+"/x", 1024)
-	if !errors.Is(err, netpolicy.ErrDestinationBlocked) {
+	if !errors.Is(err, netpolicy.ErrBlockedAddress) {
 		t.Fatalf("name resolving to loopback fetched: %v", err)
 	}
 }
@@ -69,7 +81,7 @@ func TestFetchAllowedWithLimit(t *testing.T) {
 		_, _ = io.WriteString(w, strings.Repeat("a", 100))
 	}))
 	defer srv.Close()
-	p := netpolicy.Policy{AllowedCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
+	p := loopback("127.0.0.0/8")
 	f, err := p.Fetch(t.Context(), p.Client(5*time.Second), srv.URL+"/redirect", 1000)
 	if err != nil {
 		t.Fatal(err)
@@ -86,6 +98,102 @@ func TestFetchAllowedWithLimit(t *testing.T) {
 	}
 	if !errors.Is(err, netpolicy.ErrTooLarge) {
 		t.Fatalf("limit not enforced: %v", err)
+	}
+}
+
+// TestRedirects: 127.0.0.1 stands for a public server and 127.0.0.2 for a
+// private one. Every hop is checked and the chain is bounded.
+func TestRedirects(t *testing.T) {
+	var private atomic.Int32
+	var target atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case !strings.HasPrefix(r.Host, "127.0.0.1:"):
+			private.Add(1)
+		case r.URL.Path == "/out":
+			http.Redirect(w, r, target.Load().(string), http.StatusFound)
+		case strings.HasPrefix(r.URL.Path, "/hop/"):
+			n, _ := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/hop/"))
+			if n > 0 {
+				http.Redirect(w, r, "/hop/"+strconv.Itoa(n-1), http.StatusFound)
+			}
+		}
+	}))
+	defer srv.Close()
+	p := loopback("127.0.0.1/32")
+	client := p.Client(5 * time.Second)
+	fetch := func(path string) error {
+		f, err := p.Fetch(t.Context(), client, srv.URL+path, 1024)
+		if err == nil {
+			f.Body.Close()
+		}
+		return err
+	}
+	for _, tc := range []struct {
+		to   string
+		want error
+	}{
+		{strings.Replace(srv.URL, "127.0.0.1", "127.0.0.2", 1), netpolicy.ErrBlockedAddress},
+		{"http://10.0.0.1/", netpolicy.ErrBlockedAddress},
+		{"http://169.254.169.254/latest/meta-data/", netpolicy.ErrBlockedAddress},
+		{"http://[::1%25lo]/", netpolicy.ErrBlockedAddress},
+		{"http://localhost/", netpolicy.ErrBlockedAddress},
+		{"file:///etc/passwd", netpolicy.ErrInvalidURL},
+		{"ftp://example.com/x", netpolicy.ErrScheme},
+		{"http://user:pw@127.0.0.1/", netpolicy.ErrInvalidURL},
+	} {
+		target.Store(tc.to)
+		if err := fetch("/out"); !errors.Is(err, tc.want) || !netpolicy.Refused(err) {
+			t.Errorf("redirect to %s: %v", tc.to, err)
+		}
+	}
+	if private.Load() != 0 {
+		t.Error("the private server was reached")
+	}
+	if err := fetch("/hop/" + strconv.Itoa(netpolicy.MaxRedirects-1)); err != nil {
+		t.Errorf("chain within the limit: %v", err)
+	}
+	if err := fetch("/hop/" + strconv.Itoa(netpolicy.MaxRedirects+1)); !errors.Is(err, netpolicy.ErrTooManyRedirects) || !netpolicy.Refused(err) {
+		t.Errorf("chain over the limit: %v", err)
+	}
+}
+
+// TestPlainHTTPNeedsAllowHTTP: https only by default, also for a redirect.
+func TestPlainHTTPNeedsAllowHTTP(t *testing.T) {
+	var p netpolicy.Policy
+	u, _ := url.Parse("http://example.com/")
+	if err := p.CheckURL(u); !errors.Is(err, netpolicy.ErrScheme) {
+		t.Errorf("http without AllowHTTP: %v", err)
+	}
+	if err := p.Client(time.Second).CheckRedirect(&http.Request{URL: u}, nil); !errors.Is(err, netpolicy.ErrScheme) {
+		t.Errorf("redirect to http without AllowHTTP: %v", err)
+	}
+	p.AllowHTTP = true
+	if err := p.CheckURL(u); err != nil {
+		t.Errorf("http with AllowHTTP: %v", err)
+	}
+}
+
+// TestFetchStopsUndeclaredBodies: a streamed body without a Content-Length
+// stops at the limit.
+func TestFetchStopsUndeclaredBodies(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for r.Context().Err() == nil {
+			if _, err := io.WriteString(w, strings.Repeat("a", 1024)); err != nil {
+				return
+			}
+			w.(http.Flusher).Flush()
+		}
+	}))
+	defer srv.Close()
+	p := loopback("127.0.0.1/32")
+	f, err := p.Fetch(t.Context(), p.Client(5*time.Second), srv.URL, 5000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Body.Close()
+	if n, err := io.Copy(io.Discard, f.Body); !errors.Is(err, netpolicy.ErrTooLarge) || n > 5000 {
+		t.Fatalf("read %d bytes: %v", n, err)
 	}
 }
 
@@ -106,13 +214,14 @@ func TestPrivateCIDRsNeverUnblockMetadata(t *testing.T) {
 			t.Errorf("%s blocked: %v", s, err)
 		}
 	}
-	for _, s := range []string{"169.254.169.254", "fd00:ec2::254", "fe80::1", "100.100.100.200", "168.63.129.16", "64:ff9b::a9fe:a9fe"} {
-		if err := p.CheckAddr(netip.MustParseAddr(s)); !errors.Is(err, netpolicy.ErrDestinationBlocked) {
+	for _, s := range []string{"169.254.169.254", "fd00:ec2::254", "fe80::1", "100.100.100.200", "168.63.129.16", "64:ff9b::a9fe:a9fe",
+		"::ffff:169.254.169.254", "2002:a9fe:a9fe::", "2001:0:4136:e378:8000:63bf:5601:5601", "224.0.0.1", "0.0.0.0", "::"} {
+		if err := p.CheckAddr(netip.MustParseAddr(s)); !errors.Is(err, netpolicy.ErrBlockedAddress) {
 			t.Errorf("metadata %s reachable through PrivateCIDRs", s)
 		}
 	}
 	lan := netpolicy.Policy{PrivateCIDRs: []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}}
-	if err := lan.CheckAddr(netip.MustParseAddr("192.168.2.1")); !errors.Is(err, netpolicy.ErrDestinationBlocked) {
+	if err := lan.CheckAddr(netip.MustParseAddr("192.168.2.1")); !errors.Is(err, netpolicy.ErrBlockedAddress) {
 		t.Error("unlisted private range allowed")
 	}
 }
@@ -121,12 +230,9 @@ func TestPrivateCIDRsNeverUnblockMetadata(t *testing.T) {
 // the prefix checks, at URL check and at dial time, whatever is allowed.
 func TestZonedAddressesBlocked(t *testing.T) {
 	everything := []netip.Prefix{netip.MustParsePrefix("::/0")}
-	for _, p := range []netpolicy.Policy{{}, {PrivateCIDRs: everything}, {AllowedCIDRs: everything}} {
+	for _, p := range []netpolicy.Policy{{AllowHTTP: true}, {AllowHTTP: true, PrivateCIDRs: everything}} {
 		for _, s := range []string{"fe80::1%eth0", "fd00:ec2::254%eth0", "2606:4700:4700::1111%en0", "fe80::1"} {
-			if s == "fe80::1" && len(p.AllowedCIDRs) > 0 {
-				continue // an explicit AllowedCIDRs entry (tests only) may unblock an unzoned address
-			}
-			if err := p.CheckAddr(netip.MustParseAddr(s)); !errors.Is(err, netpolicy.ErrDestinationBlocked) {
+			if err := p.CheckAddr(netip.MustParseAddr(s)); !errors.Is(err, netpolicy.ErrBlockedAddress) {
 				t.Errorf("%+v: %s allowed", p, s)
 			}
 		}
@@ -135,16 +241,21 @@ func TestZonedAddressesBlocked(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := p.CheckURL(u); !errors.Is(err, netpolicy.ErrDestinationBlocked) {
+			if err := p.CheckURL(u); !errors.Is(err, netpolicy.ErrBlockedAddress) {
 				t.Errorf("%+v: %s allowed by CheckURL", p, raw)
 			}
 		}
-		if err := p.Dialer(time.Second).Control("tcp6", "[fe80::1%eth0]:80", nil); !errors.Is(err, netpolicy.ErrDestinationBlocked) {
+		// A zone on an otherwise allowed address: only Orbit's own check refuses it.
+		c, err := p.Transport(time.Second).DialContext(t.Context(), "tcp", "[::1%lo]:9")
+		if err == nil {
+			c.Close()
+		}
+		if !errors.Is(err, netpolicy.ErrBlockedAddress) && !errors.Is(err, syscall.EAFNOSUPPORT) {
 			t.Errorf("%+v: zoned address dialled: %v", p, err)
 		}
 	}
-	var p netpolicy.Policy
-	if _, err := p.Fetch(t.Context(), p.Client(time.Second), "http://[fe80::1%25lo0]:80/", 1024); !errors.Is(err, netpolicy.ErrDestinationBlocked) {
+	p := netpolicy.Policy{AllowHTTP: true}
+	if _, err := p.Fetch(t.Context(), p.Client(time.Second), "http://[fe80::1%25lo0]:80/", 1024); !errors.Is(err, netpolicy.ErrBlockedAddress) {
 		t.Fatalf("zoned fetch: %v", err)
 	}
 }

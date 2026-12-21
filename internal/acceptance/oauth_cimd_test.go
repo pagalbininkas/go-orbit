@@ -65,7 +65,7 @@ func (m *metadataHost) put(path string, doc map[string]any) string {
 // option lets the instance reach the loopback document host and trust it.
 func (m *metadataHost) option() apptest.Option {
 	return apptest.WithOptions(func(o *app.Options) {
-		o.FetchPolicy = netpolicy.Policy{AllowedCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
+		o.FetchPolicy = netpolicy.Policy{PrivateCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
 		pool := x509.NewCertPool()
 		pool.AddCert(m.srv.Certificate())
 		o.OAuthMetadataRootCAs = pool

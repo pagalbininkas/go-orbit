@@ -201,6 +201,7 @@ Orbit makes HTTP requests to addresses that users supply. All of them go through
 | Webhook delivery | Mentioning a webhook persona |
 | CalDAV | A user's calendar account |
 | Web push | A browser's push subscription endpoint |
+| OAuth client metadata document | An app connecting with a URL as its `client_id` |
 
 The policy:
 
@@ -210,7 +211,8 @@ The policy:
 - **Checked at connect time**, on the resolved address. A host name that resolves to a private address is refused,
   and so is a change of DNS answer between the check and the connection (DNS rebinding).
 - **Redirects are re-checked.** Webhook deliveries follow none. Link previews follow at most 5.
-- Only `http` and `https`. URLs with credentials are refused. No environment proxy is used.
+- Only `http` and `https`; web push endpoints and OAuth client metadata documents must be `https`. URLs with
+  credentials are refused. No environment proxy is used.
 - Link previews send no cookies or credentials, read at most 1 MiB and give up after 5 seconds.
 - Web push endpoints must also be on a known push service (FCM, Mozilla autopush, Apple, Windows) or in
   `push.allowed_hosts`.

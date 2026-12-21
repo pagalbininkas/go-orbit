@@ -155,7 +155,7 @@ func (a *App) wire(o Options) error {
 			Scopes: c.Auth.OIDC.Scopes, RedirectURL: redirect, DisplayName: c.Auth.OIDC.DisplayName, AllowProvisioning: c.Auth.OIDC.AllowProvisioning}
 	}
 	ao.OAuth = oauthOptions(c)
-	ao.OAuth.MetadataFetcher = &auth.MetadataFetcher{Policy: a.fetchPolicy, RootCAs: o.OAuthMetadataRootCAs}
+	ao.OAuth.MetadataFetcher = &auth.MetadataFetcher{Policy: a.outbound.OAuthMetadata, RootCAs: o.OAuthMetadataRootCAs}
 	a.Auth = auth.New(a.DB, a.Clock, ao, a.Log, a.Metrics)
 	loc, err := time.LoadLocation(c.Locale.Timezone)
 	if err != nil {

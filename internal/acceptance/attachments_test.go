@@ -283,7 +283,7 @@ func TestURLUploadSSRFGuard(t *testing.T) {
 
 	// Explicitly allowed (as an operator would for a LAN host), it works.
 	e2 := start(t, apptest.WithOptions(func(o *app.Options) {
-		o.FetchPolicy = netpolicy.Policy{AllowedCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
+		o.FetchPolicy = netpolicy.Policy{PrivateCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
 	}))
 	var at attachment
 	e2.Admin.MustDo(http.MethodPost, "/attachments/upload", map[string]any{"url": srv.URL + "/photos/a.png"}, 201, &at)
