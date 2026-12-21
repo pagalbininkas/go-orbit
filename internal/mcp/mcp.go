@@ -140,7 +140,7 @@ type Server struct {
 	tools    []*tool
 	dispatch Dispatcher
 	o        Options
-	limiter  *ratelimit.Limiter
+	limiter  *ratelimit.Bucket
 }
 
 type tool struct {

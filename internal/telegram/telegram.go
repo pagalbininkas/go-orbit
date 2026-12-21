@@ -97,7 +97,7 @@ type Service struct {
 	Notify      *notify.Service
 
 	// linkLimiter rate-limits link-code attempts per chat.
-	linkLimiter *ratelimit.Limiter
+	linkLimiter *ratelimit.Bucket
 
 	mu             sync.Mutex
 	bot            *User

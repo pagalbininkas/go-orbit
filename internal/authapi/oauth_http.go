@@ -59,10 +59,11 @@ func oauthBrowserPath(id string) string { return "/api/v1/oauth/requests/" + url
 
 type oauthLimits struct {
 	once       sync.Once
-	authorize  *ratelimit.Limiter
-	token      *ratelimit.Limiter
-	clientFail *ratelimit.Limiter
-	consent    *ratelimit.Limiter
+	now        func() time.Time
+	authorize  *ratelimit.Bucket
+	token      *ratelimit.Bucket
+	clientFail *ratelimit.Bucket
+	consent    *ratelimit.Bucket
 }
 
 func (h *Handlers) limits() *oauthLimits {
@@ -71,6 +72,7 @@ func (h *Handlers) limits() *oauthLimits {
 		if now == nil {
 			now = time.Now
 		}
+		h.oauthLim.now = now
 		h.oauthLim.authorize = ratelimit.New(oauthAuthorizePerMinute, oauthAuthorizeBurst, now)
 		h.oauthLim.token = ratelimit.New(oauthTokenPerMinute, oauthTokenBurst, now)
 		h.oauthLim.clientFail = ratelimit.New(oauthClientFailPerMinute, oauthClientFailBurst, now)
@@ -395,8 +397,9 @@ func (h *Handlers) oauthPreflight(w http.ResponseWriter, r *http.Request) (*oaut
 		return nil, false
 	}
 	// Only failed client authentications count (see authenticate).
-	if ok, wait := h.limits().clientFail.Peek(clientFailKey(r, f)); !ok {
-		hd.Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+	lim := h.limits()
+	if at, ok := lim.clientFail.ReadyAt(clientFailKey(r, f)); ok && at.After(lim.now()) {
+		hd.Set("Retry-After", strconv.Itoa(int(at.Sub(lim.now()).Seconds())+1))
 		writeOAuthError(w, http.StatusTooManyRequests, &auth.OAuthError{Code: auth.OAuthInvalidRequest, Description: "too many requests; retry later"})
 		return nil, false
 	}

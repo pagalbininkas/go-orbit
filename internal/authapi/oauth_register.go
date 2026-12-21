@@ -36,10 +36,10 @@ type Registration struct {
 	Log     *slog.Logger
 
 	once sync.Once
-	lim  *ratelimit.Limiter
+	lim  *ratelimit.Bucket
 }
 
-func (g *Registration) limiter() *ratelimit.Limiter {
+func (g *Registration) limiter() *ratelimit.Bucket {
 	g.once.Do(func() {
 		n := max(g.PerHour, 1)
 		g.lim = ratelimit.NewEvery(time.Hour/time.Duration(n), n, g.Now)

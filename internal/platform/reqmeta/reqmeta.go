@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+
+	"github.com/aurimasniekis/go-x/ratelimit"
 )
 
 // Meta describes the caller of an HTTP request.
@@ -81,15 +83,11 @@ func isTrusted(a netip.Addr, trusted []netip.Prefix) bool {
 	return false
 }
 
-// RateKey groups IPv6 clients by /64 for rate limiting.
+// RateKey groups IPv6 clients by /64 for rate limiting. An address that does
+// not parse is its own key, so such callers do not all share one bucket.
 func RateKey(ip string) string {
-	a, err := netip.ParseAddr(ip)
-	if err != nil {
-		return ip
+	if k := ratelimit.IPKey(ip); k != "" {
+		return k
 	}
-	if a.Is6() && !a.Is4In6() {
-		p, _ := a.Prefix(64)
-		return p.String()
-	}
-	return a.Unmap().String()
+	return ip
 }

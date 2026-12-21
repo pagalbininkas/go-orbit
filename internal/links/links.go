@@ -112,7 +112,7 @@ type Service struct {
 	domain.Deps
 	o      Options
 	client *http.Client
-	limit  *ratelimit.Limiter
+	limit  *ratelimit.Bucket
 
 	mu       sync.Mutex
 	inflight map[string]*call
