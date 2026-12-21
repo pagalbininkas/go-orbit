@@ -189,6 +189,9 @@ wrong passwords get the same answer.
 Behind a reverse proxy, set `http.trusted_proxies`. Otherwise every client appears to come from the proxy and
 shares one address budget.
 
+The limits are kept in memory, for at most 10,000 keys per limit. When that many keys are all partly used up, further
+new keys share one budget, so a flood of new addresses or usernames does not reset anyone's lockout.
+
 ## Outbound requests (SSRF policy)
 
 Orbit makes HTTP requests to addresses that users supply. All of them go through one policy
@@ -284,9 +287,11 @@ permissions and disk encryption.
 Structured logs (JSON by default) go to standard error. Each request line has the method, route pattern, status,
 duration and request id. The access log does not record request or response bodies.
 
-Redaction is applied to every log line: values of fields named like `token`, `secret`, `password`, `api_key` or
-`authorization` become `[REDACTED]`, and so does anything shaped like an Orbit token (`orb_…`) or a webhook secret
-(`whsec_…`), wherever it appears. Errors from the Telegram and Pulse clients are reported without URLs, paths or
+Redaction is applied to every log line and to audit details: values of fields named like `token`, `secret`,
+`password`, `api_key`, `authorization`, `cookie` or `session_id` become `[REDACTED]`, and so does anything that
+looks like a credential wherever it appears: an Orbit token (`orb_…`), a webhook secret (`whsec_…`), a Telegram bot
+token, a bearer token, the common API key formats, a JSON Web Token, a private key or a password in a URL. A key
+recognized only by its prefix (such as `glpat-`) keeps the prefix: `glpat-[REDACTED]`. Errors from the Telegram and Pulse clients are reported without URLs, paths or
 credentials.
 
 A 5xx answer to a client carries a generic message and the request id only. The cause is in the log under that id.

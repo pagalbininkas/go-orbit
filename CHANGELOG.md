@@ -4,6 +4,25 @@ All notable changes to Orbit are recorded here. The format follows [Keep a Chang
 and versions follow [Semantic Versioning](https://semver.org/). Release notes for tagged versions are also
 generated from Conventional Commits by the release workflow.
 
+## Unreleased
+
+Stage A of moving Orbit onto [go-x](https://github.com/aurimasniekis/go-x) modules: clock, ids, retry delays, rate
+limits, web UI serving, the command line, password hashing, TOTP, logging and redaction. No database migration and no
+API change; stored passwords, authenticator secrets and recovery codes keep working.
+
+### Changes to check
+
+- `auth.password_min_bytes` now counts **characters, not bytes** (the key keeps its name). A short password with
+  non-ASCII letters that met the old minimum keeps working, but is refused the next time it is set.
+- A new password must be valid UTF-8 without unassigned code points, and a password that is not valid UTF-8 no longer
+  signs in; reset it with `orbit admin set-password`.
+- `orbit healthcheck` prints `ok` instead of `ready`, accepts any 2xx answer and takes `-timeout`.
+- Web UI files that are neither content-hashed nor the shell, service worker or manifest are cached for one hour.
+  Requests for dot files are answered 404.
+- Logs and audit details redact more: fields named like `session_id` or `dsn`, JSON Web Tokens, passwords in URLs and
+  `Authorization` or `Cookie` header lines. Some keys keep their prefix (`glpat-[REDACTED]`).
+- When a rate limit already tracks 10,000 keys, new keys share one budget instead of pushing out older ones.
+
 ## 0.4.1 - 2026-12-20
 
 ### Features
