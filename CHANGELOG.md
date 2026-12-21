@@ -19,9 +19,9 @@ API change; stored passwords, authenticator secrets and recovery codes keep work
 - `orbit healthcheck` prints `ok` instead of `ready`, accepts any 2xx answer and takes `-timeout`.
 - Web UI files that are neither content-hashed nor the shell, service worker or manifest are cached for one hour.
   Requests for dot files are answered 404.
-- Logs and audit details redact more: fields named like `session_id` or `dsn`, JSON Web Tokens, passwords in URLs and
+- Logs and audit details redact more: fields named like `dsn`, JSON Web Tokens, passwords in URLs and
   `Authorization` or `Cookie` header lines. Some keys keep their prefix (`glpat-[REDACTED]`).
-- When a rate limit already tracks 10,000 keys, new keys share one budget instead of pushing out older ones.
+- When a rate limit already tracks 100,000 keys, new keys share one budget instead of pushing out older ones.
 
 ## 0.4.1 - 2026-12-20
 

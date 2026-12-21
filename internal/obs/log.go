@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"regexp"
+	"strings"
 
 	"github.com/aurimasniekis/go-x/logger"
 	"github.com/aurimasniekis/go-x/redact"
@@ -20,16 +21,29 @@ const Redacted = redact.Redacted
 // redactor masks secrets in logs and audit details: go-x/redact's rules plus
 // Orbit's own key names and credential formats.
 var redactor = redact.New(
+	// The defaults are passed back in by hand so that Orbit's patterns run
+	// before go-x's: a go-x "key=value" or header rule masks only the first
+	// line of a private key, after which nothing recognises the rest.
+	redact.WithoutDefaults(),
+	redact.WithKeys(redact.DefaultKeys()...),
+	redact.WithKeySuffixes(redact.DefaultKeySuffixes()...),
+	redact.WithExactKeys(redact.DefaultExactKeys()...),
+	redact.WithTokenPrefixes(redact.DefaultTokenPrefixes()...),
 	// Matched anywhere in a key (go-x only matches "token" as a suffix).
 	redact.WithKeys("token", "secret", "password", "passwd", "api_key", "apikey", "authorization",
 		"cookie", "credential", "private_key", "access_key", "refresh"),
 	// OAuth authorization codes: whole key names only, so status_code stays.
 	redact.WithExactKeys("code", "authorization_code"),
+	// The public session record id (ses_…), not the cookie: audit readers
+	// match a sign-in to its session by it.
+	redact.WithAllowedKeys("session_id"),
+	// Private keys first, whole, before any rule can cut one up.
+	redact.WithPatterns(privateKeyPatterns()...),
 	redact.WithPatterns(
 		regexp.MustCompile(`(?i)bearer\s+[A-Za-z0-9._~+/=-]{8,}`),
 		regexp.MustCompile(`sk-(?:ant-|proj-|or-)?[A-Za-z0-9_-]{12,}`),
 		regexp.MustCompile(`(?i)bot[0-9]{5,}:[A-Za-z0-9_-]{20,}`), // Telegram bot tokens in Bot API URLs
-		regexp.MustCompile(`(?i)(?:api[_-]?key|token|secret|password|\bcode_verifier|\bcode)=(?P<secret>[^&\s"']+)`),
+		regexp.MustCompile(`(?i)(?:api[_-]?key|token|secret|password|\bcode_verifier|\bcode)=(?P<secret>\\*[^&\s"'\\][^&\s"']*)`),
 		regexp.MustCompile(`(?:user|team)-[A-Za-z0-9]{20,}`),
 		regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{20,}`),
 		regexp.MustCompile(`xai-[A-Za-z0-9]{20,}`),
@@ -38,7 +52,20 @@ var redactor = redact.New(
 		regexp.MustCompile(`orb_(?:at|rt|cs|up)_[A-Za-z0-9_-]{16,}`), // Orbit OAuth access/refresh tokens, client secrets, upload links
 		regexp.MustCompile(`whsec_[A-Za-z0-9_-]{16,}`),               // Orbit webhook signing secrets
 	),
+	redact.WithPatterns(redact.DefaultPatterns()...),
 )
+
+// privateKeyPatterns returns the rules for PEM private key blocks: a complete
+// one, then go-x's, which also masks a block cut off before its END line.
+func privateKeyPatterns() []*regexp.Regexp {
+	out := []*regexp.Regexp{regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----`)}
+	for _, re := range redact.DefaultPatterns() {
+		if strings.Contains(re.String(), "-----BEGIN") {
+			out = append(out, re)
+		}
+	}
+	return out
+}
 
 // RedactString masks secret-looking substrings.
 func RedactString(s string) string { return redactor.Text(s) }

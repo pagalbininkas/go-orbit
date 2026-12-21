@@ -12,11 +12,10 @@ import (
 // secretBody is the part of each sample credential that must never be written.
 const secretBody = "Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7Zq7"
 
-// TestRedactsEveryFormat has one case per credential format Orbit masks, each
-// in a message, a string attribute and an error, in JSON and text output.
-func TestRedactsEveryFormat(t *testing.T) {
+// credentialSamples has one sample per credential format Orbit masks.
+func credentialSamples() map[string]string {
 	b := secretBody
-	cases := map[string]string{
+	return map[string]string{
 		"bearer":                  "Authorization was Bearer " + b,
 		"bearer without boundary": "xBearer " + b,
 		"sk":                      "key sk-" + b,
@@ -44,19 +43,86 @@ func TestRedactsEveryFormat(t *testing.T) {
 		"orbit upload link":       "https://orbit.example.com/api/v1/uploads/orb_up_" + b + "/a.jpg",
 		"webhook secret":          "whsec_" + b,
 		"private key":             "-----BEGIN EC PRIVATE KEY-----\n" + b + "\n-----END EC PRIVATE KEY-----",
+		"cut off private key":     "-----BEGIN PRIVATE KEY-----\n" + b,
 	}
-	for name, secret := range cases {
-		t.Run(name, func(t *testing.T) {
-			for _, format := range []string{"json", "text"} {
-				var out bytes.Buffer
-				log := NewLogger(&out, slog.LevelInfo, format)
-				log.Info(secret, "note", secret, "err", errors.New("failed: "+secret))
-				log.With("with", secret).WithGroup("g").Info("x", "note", secret)
-				if strings.Contains(out.String(), b[:12]) {
-					t.Fatalf("leaked in %s: %s", format, out.String())
+}
+
+// credentialContexts puts a credential where a key=value, quoted-value or
+// header rule would also match, and could cut it up before its own rule runs.
+var credentialContexts = map[string][2]string{
+	"alone":                 {"", ""},
+	"private_key=":          {"private_key=", ""},
+	"access_key=":           {"access_key=", ""},
+	"credential=":           {"credential=", ""},
+	"credentials=":          {"credentials=", ""},
+	"signature=":            {"signature=", ""},
+	"token=":                {"token=", ""},
+	"secret=":               {"secret=", ""},
+	"cookie=":               {"cookie=", ""},
+	"authorization=":        {"authorization=", ""},
+	"?key=":                 {"https://example.com/x?key=", ""},
+	"&sig=":                 {"https://example.com/x?a=1&sig=", ""},
+	"double quoted":         {`secret="`, `"`},
+	"single quoted":         {`token='`, `'`},
+	"quoted private_key":    {`private_key="`, `"`},
+	"escaped quoted":        {`secret=\"`, `\"`},
+	"JSON field":            {`{"private_key":"`, `"}`},
+	"Authorization header":  {"Authorization: ", ""},
+	"Cookie header":         {"Cookie: ", ""},
+	"quoted header in JSON": {`{"authorization":"`, `"}`},
+}
+
+// TestRedactsEveryFormat has each credential in each context, in a message, a
+// string attribute and an error, in JSON and text output.
+func TestRedactsEveryFormat(t *testing.T) {
+	b := secretBody
+	for name, sample := range credentialSamples() {
+		for where, around := range credentialContexts {
+			t.Run(name+"/"+where, func(t *testing.T) {
+				secret := around[0] + sample + around[1]
+				for _, format := range []string{"json", "text"} {
+					var out bytes.Buffer
+					log := NewLogger(&out, slog.LevelInfo, format)
+					log.Info(secret, "note", secret, "err", errors.New("failed: "+secret))
+					log.With("with", secret).WithGroup("g").Info("x", "note", secret)
+					if strings.Contains(out.String(), b[:12]) {
+						t.Fatalf("leaked in %s: %s", format, out.String())
+					}
 				}
-			}
-			if got := RedactString(secret); strings.Contains(got, b[:12]) {
+				if got := RedactString(secret); strings.Contains(got, b[:12]) {
+					t.Fatalf("leaked: %s", got)
+				}
+			})
+		}
+	}
+}
+
+// The session record id is public and ties audit entries together; the
+// cookie that signs in is not called that.
+func TestKeepsSessionID(t *testing.T) {
+	got, err := RedactJSON(map[string]any{"session_id": "ses_01", "session_cookie": "plainvalue"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"session_cookie":"[REDACTED]","session_id":"ses_01"}`; string(got) != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+	var out bytes.Buffer
+	NewLogger(&out, slog.LevelInfo, "json").Info("x", "session_id", "ses_01")
+	if !strings.Contains(out.String(), `"session_id":"ses_01"`) {
+		t.Fatal(out.String())
+	}
+}
+
+// A value with no known format is masked by its name alone, also when its
+// quotes are escaped, as in JSON inside a string.
+func TestRedactsQuotedValues(t *testing.T) {
+	for _, s := range []string{
+		`password="hunter2"`, `secret=\"hunter2\"`, `token=\\\"hunter2\\\"`, `api_key=\'hunter2\'`,
+		`password=\hunter2`, `{"password":"hunter2"}`,
+	} {
+		t.Run(s, func(t *testing.T) {
+			if got := RedactString(s); strings.Contains(got, "hunter2") {
 				t.Fatalf("leaked: %s", got)
 			}
 		})

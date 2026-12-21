@@ -12,7 +12,7 @@ import (
 // MaxKeys is the number of keys a bucket tracks. When it is full and no key
 // has refilled completely, new keys share one overflow entry, so a spray of
 // new keys never resets a lockout.
-const MaxKeys = 10_000
+const MaxKeys = 100_000
 
 // Bucket is a keyed token bucket.
 type Bucket = ratelimit.Bucket
