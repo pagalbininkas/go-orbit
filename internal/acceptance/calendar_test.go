@@ -69,7 +69,7 @@ func calendarEnv(t *testing.T, cfg func(*config.Config)) (*apptest.Env, *lockedB
 			cfg(c)
 		}
 	}))
-	e.App.Svc.Calendar.Jitter = func() float64 { return 1 }
+	e.App.Svc.Calendar.Rand = func() float64 { return 0.5 }
 	return e, logs
 }
 

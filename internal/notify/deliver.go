@@ -7,6 +7,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/aurimasniekis/go-x/backoff"
+
 	"github.com/aurimasniekis/go-orbit/internal/domain"
 	"github.com/aurimasniekis/go-orbit/internal/platform/ids"
 	"github.com/aurimasniekis/go-orbit/internal/store"
@@ -25,11 +27,7 @@ const (
 // Backoff is the delay before retry attempt n+1 after n failed attempts:
 // 30s, 1m, 2m, … capped at one hour.
 func Backoff(attempts int) time.Duration {
-	if attempts < 1 {
-		attempts = 1
-	}
-	d := 30 * time.Second << min(attempts-1, 10)
-	return min(d, maxBackoff)
+	return backoff.Policy{Base: 30 * time.Second, Max: maxBackoff}.Delay(attempts, nil)
 }
 
 // Deliver sends every due notification and returns how many were sent.

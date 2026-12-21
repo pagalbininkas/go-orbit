@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"math/rand/v2"
 	"net/http"
 	"strconv"
 	"strings"
@@ -104,8 +103,9 @@ type Service struct {
 	domain.Deps
 	Options
 	client *http.Client
-	// Jitter returns a factor in [0.8, 1.2) applied to retry delays (tests may fix it).
-	Jitter func() float64
+	// Rand supplies the ±20% jitter of retry delays: a number in [0, 1), where
+	// 0.5 leaves the delay unchanged. Nil uses math/rand; tests may fix it.
+	Rand func() float64
 }
 
 // New creates the service.
@@ -116,8 +116,7 @@ func New(d domain.Deps, o Options) *Service {
 	if o.MaxAttempts < 1 {
 		o.MaxAttempts = 10
 	}
-	return &Service{Deps: d, Options: o, client: newClient(o.Policy),
-		Jitter: func() float64 { return 0.8 + 0.4*rand.Float64() }} //nolint:gosec // retry jitter, not security sensitive
+	return &Service{Deps: d, Options: o, client: newClient(o.Policy)}
 }
 
 // ---------- envelope ----------

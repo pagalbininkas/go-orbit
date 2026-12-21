@@ -49,6 +49,7 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/platform/netpolicy"
 	"github.com/aurimasniekis/go-orbit/internal/platform/ratelimit"
 	"github.com/aurimasniekis/go-orbit/internal/store"
+	"github.com/aurimasniekis/go-x/backoff"
 )
 
 // Modes.
@@ -822,7 +823,7 @@ func (s *Service) Poll(ctx context.Context) error {
 	defer s.mu.Unlock()
 	if err != nil {
 		s.failures++
-		s.retryAt = now.Add(min(time.Second<<min(s.failures, 6), time.Minute))
+		s.retryAt = now.Add(backoff.Policy{Base: 2 * time.Second, Max: time.Minute}.Delay(s.failures, nil))
 		return err
 	}
 	s.failures, s.retryAt = 0, time.Time{}

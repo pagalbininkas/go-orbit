@@ -51,7 +51,7 @@ func TestSignVerifyRoundTrip(t *testing.T) {
 }
 
 func TestBackoff(t *testing.T) {
-	s := &Service{Jitter: func() float64 { return 1 }}
+	s := &Service{Rand: func() float64 { return 0.5 }}
 	for _, tc := range []struct {
 		attempts   int
 		retryAfter time.Duration
@@ -69,7 +69,7 @@ func TestBackoff(t *testing.T) {
 			t.Errorf("backoff(%d, %s) = %s, want %s", tc.attempts, tc.retryAfter, got, tc.want)
 		}
 	}
-	s.Jitter = func() float64 { return 0.8 }
+	s.Rand = func() float64 { return 0 }
 	if got := s.backoff(1, 0); got != 24*time.Second {
 		t.Fatalf("jitter: %s", got)
 	}
