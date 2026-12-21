@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/aurimasniekis/go-pulse v0.1.9
+	github.com/aurimasniekis/go-x/auth/otp v0.2.0
 	github.com/aurimasniekis/go-x/auth/password v0.1.2
 	github.com/aurimasniekis/go-x/backoff v0.2.0
 	github.com/aurimasniekis/go-x/cli v0.2.1
@@ -26,7 +27,6 @@ require (
 	github.com/nats-io/nats-server/v2 v2.15.3
 	github.com/nats-io/nats.go v1.55.0
 	github.com/nats-io/nkeys v0.4.17
-	github.com/pquerna/otp v1.5.0
 	github.com/prometheus/client_golang v1.25.0
 	golang.org/x/image v0.48.0
 	golang.org/x/oauth2 v0.37.0
@@ -40,7 +40,6 @@ require (
 	github.com/aurimasniekis/go-x/buildinfo v0.1.0 // indirect
 	github.com/aurimasniekis/go-x/health v0.2.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
-	github.com/boombuler/barcode v1.0.1-0.20190219062509-6c824513bacc // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pquerna/otp/totp"
+	"github.com/aurimasniekis/go-x/auth/otp"
 
 	"github.com/aurimasniekis/go-orbit/internal/app"
 	"github.com/aurimasniekis/go-orbit/internal/apptest"
@@ -71,7 +71,11 @@ func TestRequiredTOTPBlocksUntilEnrolled(t *testing.T) {
 	}
 	var enr struct{ Secret string }
 	e.Admin.MustDo(http.MethodPost, "/auth/totp/enroll", nil, 200, &enr)
-	code, _ := totp.GenerateCode(enr.Secret, e.Clock.Now())
+	secret, err := otp.DecodeSecret(enr.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := otp.TOTP{}.Code(secret, otp.TOTP{}.Step(e.Clock.Now()))
 	var codes struct {
 		RecoveryCodes []string `json:"recovery_codes"`
 	}

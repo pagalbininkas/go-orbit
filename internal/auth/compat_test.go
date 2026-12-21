@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aurimasniekis/go-x/auth/otp"
 	"github.com/aurimasniekis/go-x/auth/password"
 )
 
@@ -100,3 +101,15 @@ func weakHash(t *testing.T, pw string) string {
 	return out
 }
 
+// The enrolment URI names Orbit and carries the secret an app needs.
+func TestTOTPEnrollmentURI(t *testing.T) {
+	s, _, ctx, u := newTestService(t)
+	en, err := s.StartTOTPEnrollment(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "otpauth://totp/Orbit:ann?secret=" + en.Secret + "&issuer=Orbit&algorithm=SHA1&digits=6&period=30"
+	if raw, err := otp.DecodeSecret(en.Secret); err != nil || len(raw) != 20 || en.OTPAuthURL != want {
+		t.Fatalf("secret %d bytes (%v), uri %s", len(raw), err, en.OTPAuthURL)
+	}
+}
