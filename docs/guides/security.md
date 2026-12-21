@@ -25,7 +25,7 @@ secrets, and what it records. Configuration keys are in [configuration.md](confi
 ## Passwords
 
 - Argon2id (64 MiB memory, 3 passes, 2 threads), stored in PHC format.
-- `auth.password_min_bytes` minimum (default 12 bytes), 1024 bytes maximum. No composition rules.
+- `auth.password_min_bytes` minimum (default 12; despite the name it counts characters, not bytes), 1024 bytes maximum. No composition rules.
 - Changing your password ends your other sessions. An administrator reset ends all of that user's sessions.
 - Lost administrator password: `orbit admin set-password --username NAME` on the server. The new password is read
   from `ORBIT_ADMIN_PASSWORD`, a no-echo prompt or standard input, never from the command line.

@@ -120,7 +120,7 @@ The timezone decides where a day starts for `today()` in filters, the Today and 
 
 | Key and environment variable | Default | Meaning |
 |---|---|---|
-| `auth.password_min_bytes`<br>`ORBIT_AUTH_PASSWORD_MIN_BYTES` | `12` | Minimum password length in bytes. No composition rules apply. |
+| `auth.password_min_bytes`<br>`ORBIT_AUTH_PASSWORD_MIN_BYTES` | `12` | Minimum password length in characters, not bytes. No composition rules apply. |
 | `auth.password_login`<br>`ORBIT_AUTH_PASSWORD_LOGIN` | `true` | Allow password sign-in. When false and OIDC is enabled, the sign-in page redirects to the OIDC provider. |
 | `auth.require_totp`<br>`ORBIT_AUTH_REQUIRE_TOTP` | `false` | Require every user to enrol TOTP before reaching protected pages. |
 | `auth.session_idle_timeout`<br>`ORBIT_AUTH_SESSION_IDLE_TIMEOUT` | `30m` | Sign out a session after this much inactivity. |

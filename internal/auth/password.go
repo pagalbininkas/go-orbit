@@ -1,76 +1,78 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
-	"crypto/subtle"
-	"encoding/base64"
 	"errors"
 	"fmt"
-	"strconv"
-	"strings"
-	"sync"
+	"unicode/utf8"
 
-	"golang.org/x/crypto/argon2"
-	"golang.org/x/text/unicode/norm"
+	"github.com/aurimasniekis/go-x/auth/password"
 )
 
-// Argon2Params are versioned password hashing parameters.
-type Argon2Params struct {
-	Memory  uint32 // KiB
-	Time    uint32
-	Threads uint8
-	KeyLen  uint32
-	SaltLen uint32
-}
-
-// CurrentParams are used for new hashes. Hashes with weaker parameters are
-// upgraded transparently on the next successful login.
-var CurrentParams = Argon2Params{Memory: 64 * 1024, Time: 3, Threads: 2, KeyLen: 32, SaltLen: 16}
-
 // PasswordMaxBytes bounds password input; longer input is rejected, never truncated.
-const PasswordMaxBytes = 1024
+const PasswordMaxBytes = password.DefaultMaxBytes
 
 // Password errors (safe to show to users).
 var (
 	ErrPasswordTooLong = fmt.Errorf("password must be at most %d bytes", PasswordMaxBytes)
 	ErrPasswordInvalid = errors.New("password contains invalid characters")
-	errHashFormat      = errors.New("unrecognized password hash format")
 )
 
 // PasswordTooShortError reports the configured minimum length.
 type PasswordTooShortError struct{ Min int }
 
 func (e PasswordTooShortError) Error() string {
-	return fmt.Sprintf("password must be at least %d bytes", e.Min)
+	return fmt.Sprintf("password must be at least %d characters", e.Min)
 }
 
-// hashSem bounds concurrent argon2 computations (64 MiB each).
-var hashSem = make(chan struct{}, 4)
+// hasher hashes with argon2id (64 MiB, 3 passes, 2 lanes) and runs at most
+// four computations at once, process-wide. Its minimum is one character:
+// HashPassword applies the configured one, so that the rehash at sign-in and
+// verification never do.
+var hasher = newHasher()
 
-// NormalizePassword applies NFKC and enforces the byte-length bounds. There
-// are no composition rules.
-func NormalizePassword(pw string, minBytes int) (string, error) {
-	if strings.ContainsRune(pw, 0) {
-		return "", ErrPasswordInvalid
-	}
-	n := norm.NFKC.String(pw)
-	switch {
-	case len(n) < minBytes:
-		return "", PasswordTooShortError{Min: minBytes}
-	case len(n) > PasswordMaxBytes:
-		return "", ErrPasswordTooLong
-	}
-	return n, nil
-}
-
-// HashPassword returns a PHC-format argon2id hash.
-func HashPassword(pw string, minBytes int) (string, error) {
-	n, err := NormalizePassword(pw, minBytes)
+func newHasher() *password.Hasher {
+	h, err := password.New(password.WithConcurrency(4), password.WithMinLength(1))
 	if err != nil {
+		panic(err) // the options are constants
+	}
+	return h
+}
+
+// HashPassword returns a PHC-format argon2id hash of pw, which must have at
+// least minChars characters after NFKC normalization. There are no
+// composition rules.
+func HashPassword(pw string, minChars int) (string, error) {
+	n, err := hasher.Normalize(pw)
+	switch {
+	case errors.Is(err, password.ErrTooLong):
+		return "", ErrPasswordTooLong
+	case errors.Is(err, password.ErrInvalidCharacters):
+		return "", ErrPasswordInvalid
+	case errors.Is(err, password.ErrTooShort), err == nil && utf8.RuneCount(n) < minChars:
+		return "", PasswordTooShortError{Min: minChars}
+	case err != nil:
 		return "", err
 	}
-	return hashWith(n, CurrentParams, randomBytes(int(CurrentParams.SaltLen))), nil
+	return hasher.Hash(context.Background(), pw)
 }
+
+// VerifyPassword checks pw against hash in constant time. needsRehash is true
+// when the stored parameters differ from the current ones.
+func VerifyPassword(hash, pw string) (ok, needsRehash bool) {
+	// Not the request's context: a client that goes away must not turn a
+	// right password into a failed sign-in.
+	ok, needsRehash, err := hasher.Verify(context.Background(), hash, pw)
+	if err != nil {
+		return false, false
+	}
+	return ok, needsRehash
+}
+
+// VerifyDummy spends the same work as a real verification so response time
+// does not reveal whether an account exists.
+func VerifyDummy(pw string) { hasher.VerifyDummy(context.Background(), pw) }
 
 func randomBytes(n int) []byte {
 	b := make([]byte, n)
@@ -78,73 +80,4 @@ func randomBytes(n int) []byte {
 		panic(err)
 	}
 	return b
-}
-
-func hashWith(pw string, p Argon2Params, salt []byte) string {
-	hashSem <- struct{}{}
-	key := argon2.IDKey([]byte(pw), salt, p.Time, p.Memory, p.Threads, p.KeyLen)
-	<-hashSem
-	enc := base64.RawStdEncoding
-	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
-		argon2.Version, p.Memory, p.Time, p.Threads, enc.EncodeToString(salt), enc.EncodeToString(key))
-}
-
-func parseHash(h string) (Argon2Params, []byte, []byte, error) {
-	parts := strings.Split(h, "$")
-	if len(parts) != 6 || parts[1] != "argon2id" || parts[2] != "v="+strconv.Itoa(argon2.Version) {
-		return Argon2Params{}, nil, nil, errHashFormat
-	}
-	var p Argon2Params
-	var threads uint32
-	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &p.Memory, &p.Time, &threads); err != nil {
-		return p, nil, nil, errHashFormat
-	}
-	if p.Memory < 8*1024 || p.Memory > 1024*1024 || p.Time < 1 || p.Time > 16 || threads < 1 || threads > 16 {
-		return p, nil, nil, errHashFormat
-	}
-	p.Threads = uint8(threads)
-	enc := base64.RawStdEncoding
-	salt, err := enc.DecodeString(parts[4])
-	if err != nil || len(salt) < 8 {
-		return p, nil, nil, errHashFormat
-	}
-	key, err := enc.DecodeString(parts[5])
-	if err != nil || len(key) < 16 {
-		return p, nil, nil, errHashFormat
-	}
-	p.KeyLen = uint32(len(key))
-	p.SaltLen = uint32(len(salt))
-	return p, salt, key, nil
-}
-
-// VerifyPassword checks pw against hash in constant time. needsRehash is true
-// when the stored parameters are weaker than CurrentParams.
-func VerifyPassword(hash, pw string) (ok, needsRehash bool) {
-	p, salt, key, err := parseHash(hash)
-	if err != nil {
-		return false, false
-	}
-	n := norm.NFKC.String(pw)
-	if len(n) > PasswordMaxBytes || strings.ContainsRune(n, 0) {
-		return false, false
-	}
-	hashSem <- struct{}{}
-	got := argon2.IDKey([]byte(n), salt, p.Time, p.Memory, p.Threads, p.KeyLen)
-	<-hashSem
-	if subtle.ConstantTimeCompare(got, key) != 1 {
-		return false, false
-	}
-	return true, p.Memory < CurrentParams.Memory || p.Time < CurrentParams.Time || p.KeyLen < CurrentParams.KeyLen
-}
-
-var (
-	dummyOnce sync.Once
-	dummy     string
-)
-
-// VerifyDummy spends the same work as a real verification so response time
-// does not reveal whether an account exists.
-func VerifyDummy(pw string) {
-	dummyOnce.Do(func() { dummy = hashWith("dummy-password-for-timing", CurrentParams, make([]byte, 16)) })
-	_, _ = VerifyPassword(dummy, pw)
 }
