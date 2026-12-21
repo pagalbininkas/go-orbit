@@ -6,6 +6,7 @@ require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/aurimasniekis/go-pulse v0.1.9
 	github.com/aurimasniekis/go-x/backoff v0.2.0
+	github.com/aurimasniekis/go-x/cli v0.2.1
 	github.com/aurimasniekis/go-x/clock v0.1.1
 	github.com/aurimasniekis/go-x/ratelimit v0.3.0
 	github.com/aurimasniekis/go-x/spa v0.2.1
@@ -37,6 +38,8 @@ require (
 
 require (
 	github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op // indirect
+	github.com/aurimasniekis/go-x/buildinfo v0.1.0 // indirect
+	github.com/aurimasniekis/go-x/health v0.2.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/boombuler/barcode v1.0.1-0.20190219062509-6c824513bacc // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect

@@ -230,7 +230,7 @@ separate listener, `http.management_listen`, default `127.0.0.1:9090`. Keep it o
 do not route it through the public proxy.
 
 ```shell
-orbit healthcheck                                    # probes http://127.0.0.1:9090/readyz, prints "ready"
+orbit healthcheck                                    # probes http://127.0.0.1:9090/readyz, prints "ok"
 orbit healthcheck --url http://10.0.0.5:9090/readyz
 ```
 

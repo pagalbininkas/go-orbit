@@ -6,8 +6,14 @@ github.com/aurimasniekis/go-pulse v0.1.9 h1:dxmF83wmBQHbNQDkLvzRh8c9iBd7/BPcejtT
 github.com/aurimasniekis/go-pulse v0.1.9/go.mod h1:78qzhkQ/wQuoCLDiqnHJzWS8N5cpSOcSz9b2eNJUYuA=
 github.com/aurimasniekis/go-x/backoff v0.2.0 h1:yXrxMitNe1Lm8tPmDYpLQiqJZIkCzcKJcxRGCDSGQNY=
 github.com/aurimasniekis/go-x/backoff v0.2.0/go.mod h1:pN8cPaAjmcUgV96HxFhB/tXgDGfi00NQ2KQbvHKs18c=
+github.com/aurimasniekis/go-x/buildinfo v0.1.0 h1:9Iao6zqPo7pBTqsJHmkcP39mtFeZYSFsitxf2ZxhzHw=
+github.com/aurimasniekis/go-x/buildinfo v0.1.0/go.mod h1:Ckx8dvktYao3wGaj0vuY5weQliZ79XKXOfuW4xUbHGc=
+github.com/aurimasniekis/go-x/cli v0.2.1 h1:MLrdwTflcKL5UbgM/+aMfCNZGnRT050LhtyrCPBDxEo=
+github.com/aurimasniekis/go-x/cli v0.2.1/go.mod h1:UKDEPTU40RSLZdSQvy00daqVu9X4CzuQSLDw95qviNk=
 github.com/aurimasniekis/go-x/clock v0.1.1 h1:HVF7jt4fr1pIG0m5IPcZpwvBShqr/v56zviOgPkmui4=
 github.com/aurimasniekis/go-x/clock v0.1.1/go.mod h1:yM6V328sJZueHPVx2EF7lZJFhq6aRVZLs3nVioN78Y4=
+github.com/aurimasniekis/go-x/health v0.2.0 h1:t9K+W1O3v8+aIrePLzLlKZ91U/xM4unux0OZbUZCNa4=
+github.com/aurimasniekis/go-x/health v0.2.0/go.mod h1:E1cBoSw7s8RDoBT2bRV8xalJ+PHXYdLuFiiI4u+FoBk=
 github.com/aurimasniekis/go-x/ratelimit v0.3.0 h1:fak/OCbh7EwCtMWRGPR0TqDlIo131fOOKsMDLZQVMsA=
 github.com/aurimasniekis/go-x/ratelimit v0.3.0/go.mod h1:pv8B5K7Ppig/3wzifPX0polK5N6Q85W8I2rrzMxZsKw=
 github.com/aurimasniekis/go-x/spa v0.2.1 h1:CqXSti5MydaWOFRpqFmBGcvEUzfpLjuG4ZDbyWTsu+Y=

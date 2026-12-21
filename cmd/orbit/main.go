@@ -9,13 +9,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
+
+	"github.com/aurimasniekis/go-x/cli"
 
 	"github.com/aurimasniekis/go-orbit/internal/app"
 	"github.com/aurimasniekis/go-orbit/internal/config"
@@ -55,13 +55,23 @@ Common flags (serve, config check, migrate, backup, restore):
 `
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	// cli installs no signal handling: serve and "mcp stdio" have their own,
+	// and the other commands keep the default, so Ctrl-C ends a password prompt.
+	cli.Main(orbit, cli.WithName("orbit"), cli.WithSignals())
 }
 
+// run is main without the process exit, for tests.
 func run(args []string, stdout, stderr io.Writer) int {
+	return cli.Execute(context.Background(), orbit, args, stdout, stderr, cli.WithName("orbit"))
+}
+
+// exitConfig is the exit status for an invalid configuration (EX_CONFIG).
+const exitConfig = 78
+
+func orbit(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
-		return 2
+		return &cli.ExitError{Code: cli.ExitUsage}
 	}
 	var err error
 	switch args[0] {
@@ -76,51 +86,38 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "restore":
 		err = cmdRestore(args[1:], stdout, stderr)
 	case "healthcheck":
-		err = cmdHealthcheck(args[1:], stdout)
+		return cli.HealthcheckCommand("http://127.0.0.1:9090/readyz").Run(ctx, args[1:], stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, version)
 	case "help", "--help", "-h":
 		fmt.Fprint(stdout, usage)
 	default:
-		extra, handled, e := runExtra(args, stdout, stderr)
-		if handled {
-			if e != nil {
-				fmt.Fprintln(stderr, "orbit:", e)
-				return extra
-			}
-			return 0
-		}
-		fmt.Fprintf(stderr, "orbit: unknown command %q\n\n%s", args[0], usage)
-		return 2
+		return runExtra(args, stdout, stderr)
 	}
-	if err != nil {
-		var ce *config.Error
-		if errors.As(err, &ce) {
-			fmt.Fprintln(stderr, err)
-			return 78 // EX_CONFIG
-		}
-		fmt.Fprintln(stderr, "orbit:", err)
-		return 1
+	var ce *config.Error
+	if errors.As(err, &ce) {
+		// A configuration error is printed as it is, without the program name.
+		fmt.Fprintln(stderr, err)
+		return &cli.ExitError{Code: exitConfig}
 	}
-	return 0
+	return err
 }
 
 // extraCommands lets feature files register more top-level commands.
 var extraCommands = map[string]func(args []string, stdout, stderr io.Writer) error{}
 
-func runExtra(args []string, stdout, stderr io.Writer) (int, bool, error) {
+func runExtra(args []string, stdout, stderr io.Writer) error {
 	f, ok := extraCommands[args[0]]
 	if !ok {
-		return 0, false, nil
+		fmt.Fprintf(stderr, "orbit: unknown command %q\n\n%s", args[0], usage)
+		return &cli.ExitError{Code: cli.ExitUsage}
 	}
-	if err := f(args[1:], stdout, stderr); err != nil {
-		var ce *config.Error
-		if errors.As(err, &ce) {
-			return 78, true, err
-		}
-		return 1, true, err
+	err := f(args[1:], stdout, stderr)
+	var ce *config.Error
+	if errors.As(err, &ce) {
+		return &cli.ExitError{Code: exitConfig, Err: err}
 	}
-	return 0, true, nil
+	return err
 }
 
 // isHelp reports whether arg asks for a command's usage text.
@@ -355,24 +352,5 @@ func cmdRestore(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintln(stdout, "NOTE: "+n)
 	}
 	fmt.Fprintf(stdout, "restored %s from %s; start the server to apply any newer migrations\n", l.cfg.Database.Path, c.fs.Arg(0))
-	return nil
-}
-
-func cmdHealthcheck(args []string, stdout io.Writer) error {
-	fs := flag.NewFlagSet("healthcheck", flag.ContinueOnError)
-	url := fs.String("url", "http://127.0.0.1:9090/readyz", "readiness URL")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Get(*url) //nolint:gosec,noctx // operator-supplied probe URL
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("not ready: HTTP %d", resp.StatusCode)
-	}
-	fmt.Fprintln(stdout, "ready")
 	return nil
 }
