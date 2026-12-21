@@ -5,7 +5,6 @@ package audit
 
 import (
 	"context"
-	"encoding/json"
 	"maps"
 	"time"
 
@@ -103,8 +102,8 @@ func Record(ctx context.Context, ex store.Execer, now time.Time, e Entry) error 
 	}
 	details := "{}"
 	if len(e.Details) > 0 {
-		if b, err := json.Marshal(e.Details); err == nil {
-			details = obs.RedactString(string(b))
+		if b, err := obs.RedactJSON(e.Details); err == nil {
+			details = string(b)
 		}
 		if len(details) > maxDetailsBytes {
 			details = `{"truncated":true}`

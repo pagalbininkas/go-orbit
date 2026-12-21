@@ -10,7 +10,9 @@ require (
 	github.com/aurimasniekis/go-x/backoff v0.2.0
 	github.com/aurimasniekis/go-x/cli v0.2.1
 	github.com/aurimasniekis/go-x/clock v0.1.1
+	github.com/aurimasniekis/go-x/logger v0.2.1
 	github.com/aurimasniekis/go-x/ratelimit v0.3.0
+	github.com/aurimasniekis/go-x/redact v0.1.2
 	github.com/aurimasniekis/go-x/spa v0.2.1
 	github.com/aurimasniekis/go-x/ulid v0.3.0
 	github.com/coreos/go-oidc/v3 v3.21.0

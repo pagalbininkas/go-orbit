@@ -2,6 +2,7 @@ package obs
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"strings"
@@ -79,6 +80,47 @@ func TestRedactsBySensitiveKey(t *testing.T) {
 				t.Fatalf("leaked: %s", out.String())
 			}
 		})
+	}
+}
+
+// selfMarshaling is an error that would encode a field its text never shows.
+type selfMarshaling struct{}
+
+func (selfMarshaling) Error() string { return "refused" }
+func (selfMarshaling) MarshalJSON() ([]byte, error) {
+	return []byte(`{"sent":"orb_at_` + secretBody + `"}`), nil
+}
+
+func TestErrorsAreLoggedAsText(t *testing.T) {
+	var out bytes.Buffer
+	NewLogger(&out, slog.LevelInfo, "json").Info("x", "err", selfMarshaling{})
+	if !strings.Contains(out.String(), `"err":"refused"`) {
+		t.Fatal(out.String())
+	}
+}
+
+// Audit details are redacted by key and by value and stay valid JSON.
+func TestRedactJSON(t *testing.T) {
+	got, err := RedactJSON(map[string]any{
+		"client_name": "cookie: jar", "token": "plainvalue", "note": "Bearer " + secretBody,
+		"nested": []any{map[string]any{"client_secret": "plainvalue", "n": 1234567890123}}, "root": true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(got, &m); err != nil {
+		t.Fatalf("invalid JSON %s: %v", got, err)
+	}
+	for _, bad := range []string{"plainvalue", secretBody, "jar"} {
+		if strings.Contains(string(got), bad) {
+			t.Errorf("%s leaked: %s", bad, got)
+		}
+	}
+	for _, want := range []string{`"root":true`, `"n":1234567890123`, `"client_name":"cookie: [REDACTED]"`} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("missing %s in %s", want, got)
+		}
 	}
 }
 
