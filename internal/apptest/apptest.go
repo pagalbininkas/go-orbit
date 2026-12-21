@@ -20,7 +20,7 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/audit"
 	"github.com/aurimasniekis/go-orbit/internal/auth"
 	"github.com/aurimasniekis/go-orbit/internal/config"
-	"github.com/aurimasniekis/go-orbit/internal/platform/clock"
+	"github.com/aurimasniekis/go-x/clock"
 )
 
 // AdminPassword is the bootstrap administrator's password.

@@ -15,10 +15,10 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/api"
 	"github.com/aurimasniekis/go-orbit/internal/auth"
 	"github.com/aurimasniekis/go-orbit/internal/domain"
-	"github.com/aurimasniekis/go-orbit/internal/platform/clock"
 	"github.com/aurimasniekis/go-orbit/internal/platform/netpolicy"
 	"github.com/aurimasniekis/go-orbit/internal/store"
 	"github.com/aurimasniekis/go-orbit/migrations"
+	"github.com/aurimasniekis/go-x/clock"
 )
 
 func TestExtract(t *testing.T) {

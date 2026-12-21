@@ -25,12 +25,12 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/events"
 	"github.com/aurimasniekis/go-orbit/internal/mcp"
 	"github.com/aurimasniekis/go-orbit/internal/obs"
-	"github.com/aurimasniekis/go-orbit/internal/platform/clock"
 	"github.com/aurimasniekis/go-orbit/internal/platform/netpolicy"
 	"github.com/aurimasniekis/go-orbit/internal/platform/reqmeta"
 	"github.com/aurimasniekis/go-orbit/internal/store"
 	"github.com/aurimasniekis/go-orbit/internal/webui"
 	"github.com/aurimasniekis/go-orbit/migrations"
+	"github.com/aurimasniekis/go-x/clock"
 )
 
 // Options configure New.

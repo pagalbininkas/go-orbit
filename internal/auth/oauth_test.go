@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aurimasniekis/go-orbit/internal/platform/clock"
+	"github.com/aurimasniekis/go-x/clock"
 )
 
 const (

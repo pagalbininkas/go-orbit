@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/aurimasniekis/go-orbit/internal/obs"
-	"github.com/aurimasniekis/go-orbit/internal/platform/clock"
 	"github.com/aurimasniekis/go-orbit/internal/platform/ratelimit"
 	"github.com/aurimasniekis/go-orbit/internal/store"
+	"github.com/aurimasniekis/go-x/clock"
 )
 
 // Options configure the service.
