@@ -121,6 +121,32 @@ func TestLoadReportsAllProblemsWithKeys(t *testing.T) {
 	}
 }
 
+// SQLite read the "file:"+path of Orbit 0.4 as a URI, so these paths did not
+// name the file that held the data.
+func TestDatabasePathRefused(t *testing.T) {
+	for path, want := range map[string]string{
+		"data/a#b.db":     `kept this database in "data/a".`,
+		"data/a%20b.db":   `kept this database in "data/a b.db".`,
+		"data/a%23b#c.db": `kept this database in "data/a#b".`,
+		"data/a?b.db":     `kept this database in "data/a".`,
+		"data/100%.db":    `kept this database in "data/100%.db".`,
+		"data/#1/o.db":    `must not contain "?", "#" or "%"`,
+		":memory:":        `must not start with ":"`,
+		"file:data/o.db":  `must be a plain file path, not a "file:" URI`,
+	} {
+		t.Run(path, func(t *testing.T) {
+			c := Defaults()
+			c.Database.Path = path
+			got := strings.Join(problems(t, c.Validate()), "\n")
+			// The message ends the sentence about the old file with more advice.
+			want := strings.Replace(want, `".`, `". With Orbit stopped`, 1)
+			if !strings.Contains(got, "database.path: ") || !strings.Contains(got, want) {
+				t.Fatalf("want %q in %q", want, got)
+			}
+		})
+	}
+}
+
 func TestMissingFile(t *testing.T) {
 	if _, err := Load(Options{Path: "nope.yaml", PathOptional: true, LookupEnv: envFrom(nil), ReadFile: files(nil)}); err != nil {
 		t.Fatalf("optional missing file should load: %v", err)

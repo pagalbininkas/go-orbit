@@ -675,10 +675,14 @@ type recordingNotifier struct {
 	sent []string
 }
 
-func (n *recordingNotifier) Notify(_ context.Context, _ *store.Tx, userID string, m domain.Notification) error {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	n.sent = append(n.sent, userID+"|"+m.Kind+"|"+m.ItemID+"|"+m.Title+"|"+m.Body)
+// Notify records the call once the transaction commits, so an attempt that was
+// rolled back as busy is not counted, as with the real notifier's rows.
+func (n *recordingNotifier) Notify(_ context.Context, tx *store.Tx, userID string, m domain.Notification) error {
+	tx.AfterCommit(func() {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		n.sent = append(n.sent, userID+"|"+m.Kind+"|"+m.ItemID+"|"+m.Title+"|"+m.Body)
+	})
 	return nil
 }
 

@@ -41,8 +41,11 @@ to 0.4 or older after that is not supported: restore a backup made before the up
   `192.88.99.0/24` are refused by default.
 - Applied migrations are recorded with a checksum; a migration file that changed after it was applied is refused at
   start. The old table is kept as `schema_migrations_v0`.
-- `database.path` may not contain `?` or start with `:` or `file:`.
-- A write that finds the database busy, also at commit, is tried again (up to five times) instead of failing at once.
+- `database.path` may not contain `?`, `#` or `%`, or start with `:` or `file:`. Orbit 0.4 and older read the path as
+  a URI: they cut it at `?` or `#` and decoded `%xx`, so with `data/a#b.db` the data is in `data/a`, and with
+  `data/a%20b.db` in `data/a b.db`. With Orbit stopped, move that file (and its `-wal` and `-shm` files) to a name
+  without these characters before you start the new version.
+- A write that finds the database busy, also at commit, is tried again (up to three attempts) instead of failing at once.
 - A background job that panics is logged (`job.panicked`) and counted as an error, and runs again at its next
   interval, instead of stopping Orbit.
 - Local-use NAT64 addresses (`64:ff9b:1::/48`) are read in every RFC 6052 layout and open only when

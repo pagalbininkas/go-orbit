@@ -96,8 +96,25 @@ Logs go to standard error. Values that look like secrets are replaced by `[REDAC
 
 | Key and environment variable | Default | Meaning |
 |---|---|---|
-| `database.path`<br>`ORBIT_DATABASE_PATH` | `data/orbit.db` | SQLite database file path. |
+| `database.path`<br>`ORBIT_DATABASE_PATH` | `data/orbit.db` | SQLite database file path: a plain path ([below](#database-path)). |
 | `database.backup_before_migrate`<br>`ORBIT_DATABASE_BACKUP_BEFORE_MIGRATE` | `true` | Write `<path>.pre-<version>.bak` before applying migrations to an existing database. |
+
+### Database path
+
+`database.path` is a plain file path. It must not contain `?`, `#` or `%`, or start with `:` or `file:`; `orbit config check`
+and every command that reads the configuration refuse such a path.
+
+Orbit 0.4 and older read the path as a SQLite URI: the name ended at the first `?` or `#`, and `%xx` stood for a byte. If
+your path has one of these characters, the data is therefore not in the file it names:
+
+| `database.path` | Where 0.4 and older kept the database |
+|---|---|
+| `data/a#b.db` | `data/a` |
+| `data/a%20b.db` | `data/a b.db` |
+
+The error message names that file. With Orbit stopped, move it (and its `-wal` and `-shm` files, if any) to a name without
+these characters and set `database.path` to it. If `orbit.secret-key` is beside the configured path, keep it beside the
+new one.
 
 ## `locale`
 

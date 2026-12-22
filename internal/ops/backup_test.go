@@ -151,6 +151,48 @@ func TestVerifyDetectsTampering(t *testing.T) {
 	}
 }
 
+// Backup, verify and restore open the file a path names, as sqlitedb does, also
+// where a URI would be cut or decoded.
+func TestBackupOpensThePlainPath(t *testing.T) {
+	for _, name := range []string{"a#b.db", "a%20b.db", "a?b.db"} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			dir := t.TempDir()
+			path, bak := filepath.Join(dir, name), filepath.Join(dir, "bak-"+name)
+			if name == "a?b.db" {
+				path = filepath.Join(dir, "orbit.db") // sqlitedb refuses "?"; a backup may still be named so
+			}
+			db, err := store.Open(ctx, store.Options{Path: path, Migrations: migrations.Main()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			m, err := Backup(ctx, path, bak, "test")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v, err := Verify(ctx, bak); err != nil || v != m.SchemaVersion {
+				t.Fatalf("verify: %d %v", v, err)
+			}
+			restored := filepath.Join(dir, "restored", name)
+			for range 2 { // the second restore checks that the first copy is not in use
+				if _, err := Restore(ctx, bak, restored); err != nil {
+					t.Fatal(err)
+				}
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range entries {
+				if n := e.Name(); n == "a" || n == "bak-a" || n == "a b.db" || n == "bak-a b.db" {
+					t.Fatalf("opened another file: %q", n)
+				}
+			}
+		})
+	}
+}
+
 // TestBackupOfOldDatabases: backup and verify read the schema version of a
 // database of Orbit 0.4.0, of one whose adoption stopped after the rename
 // and of an upgraded one; each backup restores and then upgrades.

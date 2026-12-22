@@ -32,7 +32,7 @@ log:
   format: json
 
 database:
-  # SQLite database file path.
+  # SQLite database file path: a plain path without ?, # or %, not starting with : or file:.
   path: data/orbit.db
   # Write <path>.pre-<version>.bak before applying migrations to an existing database.
   backup_before_migrate: true

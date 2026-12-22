@@ -10,10 +10,12 @@
 package config
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/netip"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -101,7 +103,7 @@ type Log struct {
 
 // Database configures SQLite storage.
 type Database struct {
-	Path                string `yaml:"path" desc:"SQLite database file path."`
+	Path                string `yaml:"path" desc:"SQLite database file path: a plain path without ?, # or %, not starting with : or file:."`
 	BackupBeforeMigrate bool   `yaml:"backup_before_migrate" desc:"Write <path>.pre-<version>.bak before applying migrations to an existing database."`
 }
 
@@ -300,8 +302,15 @@ func (c *Config) Validate() error {
 	default:
 		add("log.format", "must be json or text (got %q)", c.Log.Format)
 	}
-	if c.Database.Path == "" {
+	switch p := c.Database.Path; {
+	case p == "":
 		add("database.path", "must not be empty")
+	case strings.HasPrefix(p, "file:"):
+		add("database.path", "must be a plain file path, not a %q URI (got %q)", "file:", p)
+	case strings.HasPrefix(p, ":"):
+		add("database.path", "must not start with %q (got %q)", ":", p)
+	case strings.ContainsAny(p, "?#%"):
+		add("database.path", "%s", uriPathProblem(p))
 	}
 	if _, err := time.LoadLocation(c.Locale.Timezone); err != nil || c.Locale.Timezone == "" {
 		add("locale.timezone", "unknown IANA timezone %q", c.Locale.Timezone)
@@ -391,6 +400,37 @@ func (c *Config) Validate() error {
 	errs = append(errs, c.validateNotify()...)
 	errs = append(errs, c.validateCalendar()...)
 	return joinSorted(errs)
+}
+
+// uriPathProblem explains why a database.path with "?", "#" or "%" is refused.
+// Orbit 0.4 and older opened "file:"+path, which SQLite reads as a URI: the
+// name ends at the first "?" or "#" and %xx stands for a byte. Such a database
+// is therefore not in the file the path names, and opening that file would
+// silently start an empty one, so the message says where the data is.
+func uriPathProblem(path string) string {
+	msg := fmt.Sprintf(`must not contain "?", "#" or "%%" (got %q)`, path)
+	old := path
+	if i := strings.IndexAny(old, "?#"); i >= 0 {
+		old = old[:i]
+	}
+	var b strings.Builder
+	for i := 0; i < len(old); i++ {
+		if old[i] == '%' && i+2 < len(old) {
+			if c, err := hex.DecodeString(old[i+1 : i+3]); err == nil {
+				b.Write(c)
+				i += 2
+				continue
+			}
+		}
+		b.WriteByte(old[i])
+	}
+	old = b.String()
+	if old == "" || strings.HasSuffix(old, "/") {
+		return msg // names no file, so 0.4 kept no database there
+	}
+	return msg + fmt.Sprintf(`: Orbit 0.4 and older read it as a URI and kept this database in %q. `+
+		`With Orbit stopped, move that file (and its -wal and -shm files, if any) to a name without these characters, `+
+		`set database.path to it, and keep orbit.secret-key from %q, if there is one, beside it`, old, filepath.Dir(path))
 }
 
 // oauthGrantable lists the permissions mcp.oauth.scopes may name; oauthNever

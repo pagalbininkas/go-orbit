@@ -40,6 +40,11 @@ of the new version converts it, before it applies any new migration:
    `schema_migrations`. The old table stays; do not delete it. A start that is interrupted here is finished by the
    next one.
 
+### From 0.4 and older: `?`, `#` or `%` in `database.path`
+
+Versions after 0.4 refuse such a path ([configuration.md](configuration.md#database-path)). If yours has one, your data
+is not in the file the path names: move it as described there before you start the new version.
+
 ## Going back
 
 Going back always means restoring a backup made before the upgrade. An older binary refuses to start on a database

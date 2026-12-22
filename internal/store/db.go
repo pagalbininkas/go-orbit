@@ -22,6 +22,12 @@ import (
 // busyTimeout is how long a statement waits for another process's lock.
 const busyTimeout = 10 * time.Second
 
+// txAttempts is how often DB.Tx runs a transaction that finds the database
+// busy. Each attempt can wait busyTimeout, so a request whose transaction meets
+// a lock that is never released fails after about 30 s, within the 60 s default
+// of http.write_timeout; sqlitedb's default of five would take about 50 s.
+const txAttempts = 3
+
 // Tx is one attempt of a write transaction run by DB.Tx.
 type Tx = sqlitedb.Tx
 
@@ -59,7 +65,8 @@ func Open(ctx context.Context, o Options) (*DB, error) {
 	// Page cache and auto-vacuum stay at SQLite's own defaults, which Orbit's
 	// databases have always used.
 	s, err := sqlitedb.Open(ctx, o.Path, append([]sqlitedb.Option{sqlitedb.WithReaders(o.Readers), sqlitedb.WithBusyTimeout(busyTimeout),
-		sqlitedb.WithSynchronous(sqlitedb.SynchronousNormal), sqlitedb.WithCacheKiB(0), sqlitedb.WithAutoVacuum(sqlitedb.AutoVacuumNone)},
+		sqlitedb.WithSynchronous(sqlitedb.SynchronousNormal), sqlitedb.WithCacheKiB(0), sqlitedb.WithAutoVacuum(sqlitedb.AutoVacuumNone),
+		sqlitedb.WithMaxAttempts(txAttempts)},
 		o.SQLite...)...)
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)

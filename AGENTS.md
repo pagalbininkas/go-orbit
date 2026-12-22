@@ -52,6 +52,8 @@ the visual system in `docs/design/DESIGN.md`.
 - Migrations: append-only `migrations/main/<17-digit timestamp>_<snake>_up.sql`; never edit a shipped one.
   Tables are `STRICT`; timestamps are INTEGER unix milliseconds UTC; mutable rows carry `revision`.
 - Write transactions run through `store.DB.Tx` and take `*store.Tx` (or `store.Execer`); never `BeginTx` on the writer.
+  The exception is go-x sqlmigrate (`Up`, `ImportLegacy`), which begins a plain transaction; that is harmless because
+  its first statement writes, so it waits for the lock.
   The function runs again when SQLite is busy: reset every captured result at its top and log in `tx.AfterCommit`.
   `internal/store/storetest` makes commits fail as busy.
 - IDs: prefixed ULIDs from `internal/platform/ids` (prefixes are public contract).

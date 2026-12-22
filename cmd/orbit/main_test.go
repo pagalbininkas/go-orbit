@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -45,6 +46,26 @@ func TestConfigCheckReportsAllProblems(t *testing.T) {
 	_, errs, code := runCLI(t, "config", "check")
 	if code != 78 || !strings.Contains(errs, "log.level") || !strings.Contains(errs, "ORBIT_HTTP_READ_TIMEOUT") {
 		t.Fatalf("%d %s", code, errs)
+	}
+}
+
+// A path that 0.4 read differently is refused before anything is opened.
+func TestDatabasePathWithURICharactersIsRefused(t *testing.T) {
+	for name, args := range map[string][]string{
+		"config check": {"config", "check"}, "serve": {"serve"}, "migrate": {"migrate"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Chdir(dir)
+			t.Setenv("ORBIT_DATABASE_PATH", "a#b.db")
+			_, errs, code := runCLI(t, args...)
+			if code != 78 || !strings.Contains(errs, `database.path: must not contain`) || !strings.Contains(errs, `kept this database in "a"`) {
+				t.Fatalf("%d %s", code, errs)
+			}
+			if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+				t.Fatalf("files were created: %v %v", files, err)
+			}
+		})
 	}
 }
 
