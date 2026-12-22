@@ -2797,6 +2797,10 @@ export interface components {
             name?: string;
             value: string;
         };
+        LegacyError: {
+            code: string;
+            message: string;
+        };
         LinksOutBody: {
             items: components["schemas"]["OIDCLink"][];
         };
@@ -3380,6 +3384,11 @@ export interface components {
             /** @description The object's current entity tag, quotes included, when known (code revision_mismatch). */
             current_etag?: string;
             detail?: string;
+            /**
+             * @deprecated
+             * @description Code and detail once more, for web UI tabs loaded before errors became problem documents (code csrf_invalid only). Will be removed.
+             */
+            error?: components["schemas"]["LegacyError"];
             errors?: components["schemas"]["FieldError"][];
             /** @description Every expression of a Pulse rule that does not compile (code invalid_expression). */
             expressions?: components["schemas"]["ExpressionIssue"][];

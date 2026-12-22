@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/aurimasniekis/go-orbit/internal/app"
 	"github.com/aurimasniekis/go-orbit/internal/mcp"
+	"github.com/aurimasniekis/go-orbit/internal/obs"
 )
 
 func init() { extraCommands["mcp"] = cmdMCP }
@@ -56,7 +58,9 @@ func cmdMCP(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		s, err := mcp.New(desc, mcp.Remote(*endpoint, &http.Client{Timeout: 60 * time.Second}), mcp.Options{Version: version, Token: token})
+		s, err := mcp.New(desc, mcp.Remote(*endpoint, &http.Client{Timeout: 60 * time.Second}), mcp.Options{Version: version, Token: token,
+			// stderr only: stdout carries the protocol.
+			Logger: obs.NewLogger(stderr, slog.LevelWarn, "text")})
 		if err != nil {
 			return err
 		}

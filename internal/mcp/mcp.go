@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -41,6 +42,8 @@ type Options struct {
 	// Token is the API token of a stdio server. Over HTTP every call carries
 	// its caller's own token.
 	Token string
+	// Logger records why a call did not reach the API; nil is silent.
+	Logger *slog.Logger
 	// OAuth is set when MCP clients may connect with OAuth (mcp.oauth.enabled).
 	OAuth *OAuthOptions
 }
@@ -117,6 +120,9 @@ func New(a *api.API, d mcpserver.Dispatcher, o Options) (*Server, error) {
 			}
 			o.Metrics.MCPCalls.WithLabelValues(c.Tool, string(outcome)).Inc()
 		}))
+	}
+	if o.Logger != nil {
+		opts = append(opts, mcpserver.WithLogger(o.Logger))
 	}
 	for _, r := range resources {
 		opts = append(opts, mcpserver.WithResource(r))
@@ -273,6 +279,14 @@ func (s *Server) HTTPHandler(isToken func(*http.Request) bool) http.Handler {
 				"MCP requires an access token: connect with OAuth, or send an API token as Authorization: Bearer orb_…"))
 			return
 		}
+		// go-x refuses cross-origin browser requests and has no switch for that
+		// check, but Claude, ChatGPT and browsers behind a proxy that rewrites
+		// Host send such an Origin. Hiding these headers from it is safe: only a
+		// bearer token got this far, never a cookie, so there is no ambient
+		// credential for another site to use.
+		r = r.Clone(r.Context())
+		r.Header.Del("Origin")
+		r.Header.Del("Sec-Fetch-Site")
 		h.ServeHTTP(w, r)
 	})
 }

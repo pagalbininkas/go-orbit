@@ -40,11 +40,15 @@ the new version works.
 
   `location` is gone from the field entries; where it was the only name (`header.If-Match`, `header.Idempotency-Key`,
   `query.folder`), it is now in `field`. Update the Terraform provider to a version that reads this format, and
-  any script that reads `error`. The OAuth endpoints and MCP tool errors are unchanged. In the OpenAPI document,
-  `ProblemError` replaces `Error` and `ErrorInfo`.
+  any script that reads `error`. The OAuth endpoints are unchanged. In the OpenAPI document, `ProblemError` replaces
+  `Error` and `ErrorInfo`.
+- **MCP tool errors** keep their shape, codes and messages, with two changes: field entries lost `location` (as above),
+  and a rate-limited call has new wording and a `retry_after` member (seconds).
+- **`orbit mcp stdio` from 0.4.1 and older** loses the reason for every tool error against this server: update `orbit`
+  on every machine that runs the bridge.
 - **Open web UI tabs** loaded before the upgrade show "Request failed (HTTP …)" instead of the reason until they are
   reloaded. Changes queued offline before the upgrade are sent as usual.
-- **MCP over HTTP** refuses JSON-RPC batches (400) and browser requests from another origin (403).
+- **MCP over HTTP** refuses JSON-RPC batches (400).
 
 ### Breaking for monitoring
 

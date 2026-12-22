@@ -1948,6 +1948,17 @@ components:
       required:
         - value
       type: object
+    LegacyError:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+      required:
+        - code
+        - message
+      type: object
     LinksOutBody:
       additionalProperties: false
       properties:
@@ -3220,6 +3231,10 @@ components:
           type: string
         detail:
           type: string
+        error:
+          $ref: "#/components/schemas/LegacyError"
+          deprecated: true
+          description: Code and detail once more, for web UI tabs loaded before errors became problem documents (code csrf_invalid only). Will be removed.
         errors:
           items:
             $ref: "#/components/schemas/FieldError"

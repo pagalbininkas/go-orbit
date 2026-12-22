@@ -62,6 +62,13 @@ type ProblemExtensions struct {
 	Expressions       []ExpressionIssue `json:"expressions" doc:"Every expression of a Pulse rule that does not compile (code invalid_expression)."`
 	CurrentETag       string            `json:"current_etag" doc:"The object's current entity tag, quotes included, when known (code revision_mismatch)."`
 	RetryAfterSeconds int               `json:"retry_after_seconds" doc:"Seconds to wait before trying again; the same as the Retry-After header (code rate_limited)."`
+	Error             LegacyError       `json:"error" deprecated:"true" doc:"Code and detail once more, for web UI tabs loaded before errors became problem documents (code csrf_invalid only). Will be removed."`
+}
+
+// LegacyError is the old error envelope, still sent with csrf_invalid.
+type LegacyError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }
 
 // ExpressionIssue is a rule expression that does not compile.
@@ -118,8 +125,8 @@ func (e *Error) extensions(requestID string) map[string]any {
 	if e.code == codeCSRF {
 		// Web bundles up to 0.4 replay their offline queue with this code read
 		// from the old envelope: without it they drop the change instead of
-		// fetching a new token. Undocumented; remove once 0.4 is long gone.
-		out["error"] = map[string]string{"code": e.code, "message": e.message}
+		// fetching a new token. Deprecated; remove once 0.4 is long gone.
+		out["error"] = LegacyError{Code: e.code, Message: e.message}
 	}
 	return out
 }
