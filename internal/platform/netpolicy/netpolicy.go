@@ -7,7 +7,8 @@
 // resolved IP address, so they also cover redirects and DNS rebinding. This
 // package is the adapter Orbit needs on top: redirects that are re-checked,
 // streamed bodies with a size limit, and a few stricter refusals (addresses
-// with a zone, localhost names, Teredo addresses that hide a refused one).
+// with a zone, localhost names, IPv6 forms of a private IPv4 address that is not
+// itself listed).
 package netpolicy
 
 import (
@@ -72,7 +73,39 @@ func (p Policy) rules() gox.Policy {
 	return g
 }
 
-var teredo = netip.MustParsePrefix("2001::/32")
+// IPv6 ranges that carry an IPv4 address the packet may reach.
+var (
+	nat64      = netip.MustParsePrefix("64:ff9b::/96")
+	nat64Local = netip.MustParsePrefix("64:ff9b:1::/48")
+	sixToFour  = netip.MustParsePrefix("2002::/16")
+	v4Compat   = netip.MustParsePrefix("::/96")
+	teredo     = netip.MustParsePrefix("2001::/32")
+)
+
+// embeddedV4 returns the IPv4 address carried by ip, when ip has one of those
+// forms.
+func embeddedV4(ip netip.Addr) (netip.Addr, bool) {
+	b := ip.As16()
+	switch {
+	case nat64.Contains(ip), nat64Local.Contains(ip),
+		v4Compat.Contains(ip) && !ip.IsLoopback() && !ip.IsUnspecified():
+		return netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]}), true
+	case sixToFour.Contains(ip):
+		return netip.AddrFrom4([4]byte{b[2], b[3], b[4], b[5]}), true
+	case teredo.Contains(ip):
+		// The client's address, stored inverted.
+		return netip.AddrFrom4([4]byte{^b[12], ^b[13], ^b[14], ^b[15]}), true
+	}
+	return netip.Addr{}, false
+}
+
+// reachable is rules with every private range open: it refuses only what no
+// listed range may ever unblock.
+func (p Policy) reachable() gox.Policy {
+	g := p.rules()
+	g.AllowPrivate = true
+	return g
+}
 
 // CheckAddr reports whether ip may be dialled.
 func (p Policy) CheckAddr(ip netip.Addr) error {
@@ -81,26 +114,22 @@ func (p Policy) CheckAddr(ip netip.Addr) error {
 	if ip.Zone() != "" {
 		return fmt.Errorf("%w: interface-scoped (zoned) address", ErrBlockedAddress)
 	}
-	g := p.rules()
-	if err := g.CheckAddr(ip); err != nil {
-		return err
-	}
-	// Teredo carries the client's IPv4 address inverted in its last 32 bits.
-	// go-x treats the range as merely private, so a listed ::/0 would open
-	// it whatever it carries.
-	if teredo.Contains(ip) {
-		b := ip.As16()
-		if err := g.CheckAddr(netip.AddrFrom4([4]byte{^b[12], ^b[13], ^b[14], ^b[15]})); err != nil {
-			return fmt.Errorf("%w (inside a Teredo address)", err)
+	// An IPv6 address that carries a non-public IPv4 address is allowed only
+	// when that IPv4 address is listed. go-x would also open it for a listed
+	// IPv6 range such as ::/0.
+	if v4, ok := embeddedV4(ip); ok && (gox.Policy{}).CheckAddr(v4) != nil {
+		if err := p.rules().CheckAddr(v4); err != nil {
+			return fmt.Errorf("%w (embedded IPv4 address)", err)
 		}
+		return p.reachable().CheckAddr(ip)
 	}
-	return nil
+	return p.rules().CheckAddr(ip)
 }
 
 // CheckURL validates the scheme and, for literal IP hosts, the address. Names
 // are checked again on every dial.
 func (p Policy) CheckURL(u *url.URL) error {
-	if err := p.rules().CheckURL(u); err != nil {
+	if err := p.reachable().CheckURL(u); err != nil { // the address is judged below
 		return err
 	}
 	host := strings.ToLower(u.Hostname())
@@ -119,7 +148,7 @@ func (p Policy) CheckURL(u *url.URL) error {
 // control checks a resolved address just before the socket connects (covering
 // DNS rebinding and multi-address dials).
 func (p Policy) control(network, address string, c syscall.RawConn) error {
-	if err := p.rules().DialControl()(network, address, c); err != nil {
+	if err := p.reachable().DialControl()(network, address, c); err != nil { // the address is judged below
 		return err
 	}
 	ap, err := netip.ParseAddrPort(address)

@@ -3,6 +3,7 @@ package netpolicy_test
 import (
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -223,6 +224,59 @@ func TestPrivateCIDRsNeverUnblockMetadata(t *testing.T) {
 	lan := netpolicy.Policy{PrivateCIDRs: []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}}
 	if err := lan.CheckAddr(netip.MustParseAddr("192.168.2.1")); !errors.Is(err, netpolicy.ErrBlockedAddress) {
 		t.Error("unlisted private range allowed")
+	}
+}
+
+// TestEmbeddedIPv4NeedsTheInnerRange: an IPv6 form of a private, loopback or
+// CGNAT IPv4 address opens only when that IPv4 address is listed, not through
+// an IPv6 range that covers the form.
+func TestEmbeddedIPv4NeedsTheInnerRange(t *testing.T) {
+	for _, tc := range []struct {
+		form, outer, addr, inner string
+	}{
+		{"NAT64 private", "64:ff9b::/96", "64:ff9b::a00:1", "10.0.0.0/8"},
+		{"NAT64 loopback", "64:ff9b::/96", "64:ff9b::7f00:1", "127.0.0.0/8"},
+		{"NAT64 CGNAT", "64:ff9b::/96", "64:ff9b::6440:101", "100.64.0.0/10"},
+		{"local-use NAT64 private", "64:ff9b:1::/48", "64:ff9b:1::a00:1", "10.0.0.0/8"},
+		{"local-use NAT64 loopback", "64:ff9b:1::/48", "64:ff9b:1::7f00:1", "127.0.0.0/8"},
+		{"local-use NAT64 CGNAT", "64:ff9b:1::/48", "64:ff9b:1::6440:101", "100.64.0.0/10"},
+		{"6to4 private", "2002::/16", "2002:c0a8:101::", "192.168.1.0/24"},
+		{"6to4 loopback", "2002::/16", "2002:7f00:1::", "127.0.0.0/8"},
+		{"6to4 CGNAT", "2002::/16", "2002:6440:101::", "100.64.0.0/10"},
+		{"IPv4-compatible private", "::/96", "::10.0.0.1", "10.0.0.0/8"},
+		{"IPv4-compatible loopback", "::/96", "::127.0.0.1", "127.0.0.0/8"},
+		{"IPv4-compatible CGNAT", "::/96", "::100.64.1.1", "100.64.0.0/10"},
+		{"Teredo private", "2001::/32", "2001:0:4136:e378:8000:63bf:f5ff:fffe", "10.0.0.0/8"},
+		{"Teredo loopback", "2001::/32", "2001:0:4136:e378:8000:63bf:80ff:fffe", "127.0.0.0/8"},
+		{"Teredo CGNAT", "2001::/32", "2001:0:4136:e378:8000:63bf:9bbf:fefe", "100.64.0.0/10"},
+	} {
+		t.Run(tc.form, func(t *testing.T) {
+			ip := netip.MustParseAddr(tc.addr)
+			u := &url.URL{Scheme: "http", Host: "[" + tc.addr + "]"}
+			for _, cidrs := range [][]string{nil, {"::/0"}, {tc.outer}} {
+				p := loopback(cidrs...)
+				if err := p.CheckAddr(ip); !errors.Is(err, netpolicy.ErrBlockedAddress) {
+					t.Errorf("%v: CheckAddr: %v", cidrs, err)
+				}
+				if err := p.CheckURL(u); !errors.Is(err, netpolicy.ErrBlockedAddress) {
+					t.Errorf("%v: CheckURL: %v", cidrs, err)
+				}
+				c, err := p.Transport(time.Second).DialContext(t.Context(), "tcp", net.JoinHostPort(tc.addr, "9"))
+				if err == nil {
+					c.Close()
+				}
+				if !errors.Is(err, netpolicy.ErrBlockedAddress) && !errors.Is(err, syscall.EAFNOSUPPORT) {
+					t.Errorf("%v: dial: %v", cidrs, err)
+				}
+			}
+			p := loopback(tc.inner)
+			if err := p.CheckAddr(ip); err != nil {
+				t.Errorf("%s listed: CheckAddr: %v", tc.inner, err)
+			}
+			if err := p.CheckURL(u); err != nil {
+				t.Errorf("%s listed: CheckURL: %v", tc.inner, err)
+			}
+		})
 	}
 }
 

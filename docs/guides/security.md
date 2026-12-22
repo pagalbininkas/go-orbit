@@ -236,7 +236,14 @@ calendar:
   allowed_cidrs: ["192.168.1.0/24"]
 ```
 
-- A listed range allows private and loopback addresses inside it.
+- A listed range allows private, loopback and carrier-grade NAT addresses inside it, and documentation and other
+  special-purpose ranges that are not publicly routable.
+- **IPv6 forms of a private, loopback or carrier-grade NAT IPv4 address** (NAT64 `64:ff9b::/96` and
+  `64:ff9b:1::/48`, 6to4 `2002::/16`, IPv4-compatible `::/96`, Teredo `2001::/32`) are allowed only when the IPv4
+  address they carry is in a listed range. Listing the IPv6 range, or `::/0`, does not open them.
+- Teredo and IPv6 addresses outside `2000::/3` are refused unless listed; NAT64 (`64:ff9b::/96`) of a public IPv4
+  address is allowed.
+- A listed range never opens multicast, `0.0.0.0/8`, `240.0.0.0/4` or unspecified addresses.
 - **Link-local and cloud metadata addresses stay blocked even when a listed range contains them**:
   `169.254.0.0/16`, `fe80::/10` and the metadata addresses of the large clouds.
 - The settings do not affect each other, and they do not affect attachment downloads or link previews, which are

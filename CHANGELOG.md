@@ -7,8 +7,9 @@ generated from Conventional Commits by the release workflow.
 ## Unreleased
 
 Stage A of moving Orbit onto [go-x](https://github.com/aurimasniekis/go-x) modules: clock, ids, retry delays, rate
-limits, web UI serving, the command line, password hashing, TOTP, logging and redaction. No database migration and no
-API change; stored passwords, authenticator secrets and recovery codes keep working.
+limits, web UI serving, the command line, password hashing, TOTP, logging and redaction. Stage A2 builds the outbound
+(SSRF) policy on go-x netpolicy. No database migration and no API change; stored passwords, authenticator secrets and
+recovery codes keep working.
 
 ### Changes to check
 
@@ -22,6 +23,12 @@ API change; stored passwords, authenticator secrets and recovery codes keep work
 - Logs and audit details redact more: fields named like `dsn`, JSON Web Tokens, passwords in URLs and
   `Authorization` or `Cookie` header lines. Some keys keep their prefix (`glpat-[REDACTED]`).
 - When a rate limit already tracks 100,000 keys, new keys share one budget instead of pushing out older ones.
+- `webhooks.allowed_cidrs` and `calendar.allowed_cidrs` no longer open multicast, `0.0.0.0/8` or `240.0.0.0/4`
+  addresses, even when a listed range contains them.
+- Teredo and IPv6 addresses outside `2000::/3` are refused by default, apart from NAT64 (`64:ff9b::/96`) of a public
+  IPv4 address.
+- Webhook delivery errors give one generic reason for a blocked address.
+- Responses to requests to user-supplied addresses may have at most 64 KiB of headers.
 
 ## 0.4.1 - 2026-12-20
 
