@@ -26,15 +26,30 @@ pending and exits. It takes the same configuration as `serve` (`--config`, `--se
 - An existing copy with the same name is kept, not overwritten. Remove old `.pre-*.bak` files once the new
   version works.
 
+### From 0.4 and older: a new migrations table
+
+Versions after 0.4 keep the list of applied migrations in a new format, with a checksum of each file. The first start
+of the new version converts it, before it applies any new migration:
+
+1. It checks the recorded migrations. A database that is newer than the binary, or that holds a migration the binary
+   does not know, is refused and left as it was.
+2. It writes a `.pre-<version>.bak` copy, unless `database.backup_before_migrate` is off, also when there is nothing
+   else to apply; `<version>` is then the last applied migration. If that name is taken, a number is added
+   (`.pre-<version>-2.bak`), so this copy is always made.
+3. It renames the table `schema_migrations` to `schema_migrations_v0` and copies its rows into the new
+   `schema_migrations`. The old table stays; do not delete it. A start that is interrupted here is finished by the
+   next one.
+
 ## Going back
 
-An older binary refuses to start on a database that a newer version has migrated: it finds a migration it does not
-know and stops with an error instead of running against a newer schema. To go back to the older version:
+Going back always means restoring a backup made before the upgrade. An older binary refuses to start on a database
+with a migration it does not know. Version 0.4 and older cannot use a database whose migrations table was converted
+(see above) either, and may not notice at once: do not start them on it. To go back to the older version:
 
 1. Stop the server.
 2. Put the older binary or image back.
-3. Restore the backup from step 2 with `orbit restore <file>` ([backup.md](backup.md#restore)). The restore moves the
-   current files aside; it does not delete them.
+3. Restore the backup you took before the upgrade with `orbit restore <file>` ([backup.md](backup.md#restore)). The
+   restore moves the current files aside; it does not delete them.
 4. Start the server.
 
 Changes made after that backup are lost, so take it immediately before the upgrade.

@@ -48,12 +48,6 @@ func openRO(path string) (*sql.DB, error) {
 	return sql.Open("sqlite", "file:"+path+"?mode=ro&_pragma=busy_timeout(10000)")
 }
 
-func schemaVersion(ctx context.Context, db *sql.DB) (int64, error) {
-	var v sql.NullInt64
-	err := db.QueryRowContext(ctx, `SELECT MAX(version) FROM schema_migrations`).Scan(&v)
-	return v.Int64, err
-}
-
 // Backup writes a consistent snapshot of the database at src to dst and a
 // manifest to dst+".json". dst must not exist.
 func Backup(ctx context.Context, src, dst, serverVersion string) (*Manifest, error) {
@@ -94,7 +88,7 @@ func describe(ctx context.Context, path string) (*Manifest, error) {
 		return nil, err
 	}
 	defer db.Close()
-	v, err := schemaVersion(ctx, db)
+	v, err := store.SchemaVersion(ctx, db)
 	if err != nil {
 		return nil, fmt.Errorf("read schema version: %w", err)
 	}
@@ -145,7 +139,7 @@ func Verify(ctx context.Context, path string) (int64, error) {
 	if res != "ok" {
 		return 0, fmt.Errorf("integrity check failed: %s", res)
 	}
-	return schemaVersion(ctx, db)
+	return store.SchemaVersion(ctx, db)
 }
 
 // Restore installs the backup at src as the database at dst. The current

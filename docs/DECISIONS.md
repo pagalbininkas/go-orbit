@@ -36,6 +36,15 @@ the outbox event, all in one transaction. HTTP handlers only translate.
 **Why.** An audit entry, a live update and an event exist exactly when the change committed. No dual-write gaps.
 **Rejected.** Publishing events or audit entries after commit from the handler.
 
+### Write transactions may run twice
+**Decision.** Writes go through one function, `store.DB.Tx` (go-x sqlitedb). It takes the write lock at the start and,
+when SQLite reports the database busy, rolls back and runs the function again. A transaction body therefore resets
+whatever it hands to its caller, and does logging and other outside effects in `tx.AfterCommit`.
+**Why.** Another process (a backup, `orbit admin`) can hold the lock for a moment; the request should succeed, with one
+audit row, one change and one event.
+**Rejected.** Returning the busy error to the client, and `BeginTx` on the writer, which takes the lock only at the
+first write.
+
 ### Explicit feature wiring
 **Decision.** Feature slices are wired from one ordered `features` list in `internal/app/wire.go`. Each entry names
 the slices it needs, and a check rejects a wrong order.

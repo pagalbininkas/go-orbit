@@ -8,8 +8,13 @@ generated from Conventional Commits by the release workflow.
 
 Stage A of moving Orbit onto [go-x](https://github.com/aurimasniekis/go-x) modules: clock, ids, retry delays, rate
 limits, web UI serving, the command line, password hashing, TOTP, logging and redaction. Stage A2 builds the outbound
-(SSRF) policy on go-x netpolicy. No database migration and no API change; stored passwords, authenticator secrets and
-recovery codes keep working.
+(SSRF) policy on go-x netpolicy. Stage B moves the database onto go-x sqlitedb and sqlmigrate, the background jobs onto
+go-x jobs, and upgrades the SQLite driver to modernc.org/sqlite 1.64. No API change; stored passwords, authenticator
+secrets and recovery codes keep working.
+
+**The first start converts the migrations table** and, by default, writes a `.pre-<version>.bak` copy first. Going back
+to 0.4 or older after that is not supported: restore a backup made before the upgrade
+([upgrade.md](docs/guides/upgrade.md)).
 
 ### Changes to check
 
@@ -29,6 +34,12 @@ recovery codes keep working.
   IPv4 address.
 - Webhook delivery errors give one generic reason for a blocked address.
 - Responses to requests to user-supplied addresses may have at most 64 KiB of headers.
+- Applied migrations are recorded with a checksum; a migration file that changed after it was applied is refused at
+  start. The old table is kept as `schema_migrations_v0`.
+- `database.path` may not contain `?` or start with `:` or `file:`.
+- A write that finds the database busy, also at commit, is tried again (up to five times) instead of failing at once.
+- A background job that panics is logged (`job.panicked`) and counted as an error, and runs again at its next
+  interval, instead of stopping Orbit.
 
 ## 0.4.1 - 2026-12-20
 

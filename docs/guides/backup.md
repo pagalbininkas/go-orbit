@@ -57,7 +57,8 @@ The user in the image is 65532, so the mounted directory must be writable by it.
 
 1. Stop the server.
 2. Run `orbit restore <file>` with the configuration of the server you restore into.
-3. Start the server. Newer migrations, if any, apply on start.
+3. Start the server. Newer migrations, if any, apply on start, also to a backup made by an older version
+   ([upgrade.md](upgrade.md)).
 
 The restore moves the current files aside (`<path>.replaced-<UTC timestamp>`), then installs the backup's
 database, secret key and attachment directory. Nothing is deleted. Remove the `.replaced-*` copies once the

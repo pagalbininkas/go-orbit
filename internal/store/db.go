@@ -7,15 +7,10 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
-	"path/filepath"
-	"regexp"
-	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -116,128 +111,6 @@ func CreatePrivate(path string) error {
 		return err
 	}
 	return f.Close()
-}
-
-var migrationName = regexp.MustCompile(`^(\d{17})_([a-z0-9]+(?:_[a-z0-9]+)*)_up\.sql$`)
-
-type migration struct {
-	version int64
-	name    string
-	sql     string
-}
-
-func loadMigrations(fsys fs.FS) ([]migration, error) {
-	entries, err := fs.ReadDir(fsys, ".")
-	if err != nil {
-		return nil, err
-	}
-	var out []migration
-	for _, e := range entries {
-		m := migrationName.FindStringSubmatch(e.Name())
-		if m == nil {
-			continue
-		}
-		v, _ := strconv.ParseInt(m[1], 10, 64)
-		b, err := fs.ReadFile(fsys, e.Name())
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, migration{version: v, name: m[2], sql: string(b)})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].version < out[j].version })
-	return out, nil
-}
-
-func (db *DB) migrate(ctx context.Context, fsys fs.FS, backup bool, log *slog.Logger) error {
-	if _, err := db.W.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
-		version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)`); err != nil {
-		return fmt.Errorf("init migrations table: %w", err)
-	}
-	all, err := loadMigrations(fsys)
-	if err != nil {
-		return err
-	}
-	applied, maxApplied, err := appliedVersions(ctx, db.W)
-	if err != nil {
-		return err
-	}
-	known := map[int64]bool{}
-	for _, m := range all {
-		known[m.version] = true
-	}
-	for v := range applied {
-		if !known[v] {
-			return fmt.Errorf("database has migration %d unknown to this binary; refusing to run an older version against a newer schema", v)
-		}
-	}
-	var pending []migration
-	for _, m := range all {
-		if applied[m.version] {
-			continue
-		}
-		if m.version < maxApplied {
-			return fmt.Errorf("migration %d is older than the newest applied migration %d; refusing out-of-order apply", m.version, maxApplied)
-		}
-		pending = append(pending, m)
-	}
-	if len(pending) == 0 {
-		return nil
-	}
-	if backup && len(applied) > 0 {
-		dst := fmt.Sprintf("%s.pre-%d.bak", db.Path(), pending[0].version)
-		if _, err := os.Stat(dst); errors.Is(err, os.ErrNotExist) {
-			if err := db.db.Snapshot(ctx, dst); err != nil {
-				return fmt.Errorf("pre-migration backup: %w", err)
-			}
-			log.Info("db.migration.backup", "path", dst)
-		}
-	}
-	for _, m := range pending {
-		tx, err := db.W.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, m.sql); err != nil {
-			_ = tx.Rollback()
-			return fmt.Errorf("apply migration %d_%s: %w", m.version, m.name, err)
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)`,
-			m.version, m.name, time.Now().UnixMilli()); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return err
-		}
-		log.Info("db.migration.applied", "db", filepath.Base(db.Path()), "version", m.version, "name", m.name)
-	}
-	return nil
-}
-
-func appliedVersions(ctx context.Context, q *sql.DB) (map[int64]bool, int64, error) {
-	rows, err := q.QueryContext(ctx, `SELECT version FROM schema_migrations`)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-	applied := map[int64]bool{}
-	var maxApplied int64
-	for rows.Next() {
-		var v int64
-		if err := rows.Scan(&v); err != nil {
-			return nil, 0, err
-		}
-		applied[v] = true
-		maxApplied = max(maxApplied, v)
-	}
-	return applied, maxApplied, rows.Err()
-}
-
-// SchemaVersion returns the newest applied migration version.
-func (db *DB) SchemaVersion(ctx context.Context) (int64, error) {
-	var v sql.NullInt64
-	err := db.R.QueryRowContext(ctx, `SELECT MAX(version) FROM schema_migrations`).Scan(&v)
-	return v.Int64, err
 }
 
 // Placeholders returns "?, ?, ?" for n parameters.

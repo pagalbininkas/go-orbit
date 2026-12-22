@@ -45,11 +45,15 @@ the visual system in `docs/design/DESIGN.md`.
 
 ## Conventions
 - Shared building blocks come from `github.com/aurimasniekis/go-x` modules, tagged versions only (no `replace`, no
-  pseudo-versions): clock, ulid, backoff, ratelimit, spa, cli, auth/password, auth/otp, logger, redact.
+  pseudo-versions): clock, ulid, backoff, ratelimit, spa, cli, auth/password, auth/otp, logger, redact, netpolicy,
+  sqlitedb, sqlmigrate, jobs.
 - Go 1.27, stdlib first; tests with stdlib `testing`, table-driven `t.Run`, `httptest`, fake clock,
   `apptest.Start`. No testify, cobra, ORM or sqlc.
 - Migrations: append-only `migrations/main/<17-digit timestamp>_<snake>_up.sql`; never edit a shipped one.
   Tables are `STRICT`; timestamps are INTEGER unix milliseconds UTC; mutable rows carry `revision`.
+- Write transactions run through `store.DB.Tx` and take `*store.Tx` (or `store.Execer`); never `BeginTx` on the writer.
+  The function runs again when SQLite is busy: reset every captured result at its top and log in `tx.AfterCommit`.
+  `internal/store/storetest` makes commits fail as busy.
 - IDs: prefixed ULIDs from `internal/platform/ids` (prefixes are public contract).
 - API: huma operations under `/api/v1`, errors `{"error":{code,message,request_id,details}}`, cursor
   pagination, `ETag`/`If-Match`.

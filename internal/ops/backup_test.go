@@ -2,12 +2,14 @@ package ops
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/aurimasniekis/go-orbit/internal/store"
+	"github.com/aurimasniekis/go-orbit/internal/store/storetest/v040"
 	"github.com/aurimasniekis/go-orbit/migrations"
 )
 
@@ -146,5 +148,68 @@ func TestVerifyDetectsTampering(t *testing.T) {
 	f.Close()
 	if _, err := Verify(ctx, bak); err == nil {
 		t.Fatal("tampered backup verified")
+	}
+}
+
+// TestBackupOfOldDatabases: backup and verify read the schema version of a
+// database of Orbit 0.4.0, of one whose adoption stopped after the rename
+// and of an upgraded one; each backup restores and then upgrades.
+func TestBackupOfOldDatabases(t *testing.T) {
+	for name, tc := range map[string]struct {
+		prepare func(t *testing.T, path string)
+		old     bool
+	}{
+		"0.4.0": {func(*testing.T, string) {}, true},
+		"interrupted adoption": {func(t *testing.T, path string) {
+			db, err := sql.Open("sqlite", "file:"+path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if _, err := db.Exec(`ALTER TABLE schema_migrations RENAME TO schema_migrations_v0`); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
+		"upgraded": {func(t *testing.T, path string) {
+			db, err := store.Open(context.Background(), store.Options{Path: path, Migrations: migrations.Main()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			db.Close()
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			dir := t.TempDir()
+			path, bak := filepath.Join(dir, "orbit.db"), filepath.Join(dir, "b.db")
+			v040.Write(t, path)
+			tc.prepare(t, path)
+			m, err := Backup(ctx, path, bak, "test")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (m.SchemaVersion == v040.Version) != tc.old || m.SchemaVersion < v040.Version {
+				t.Fatalf("schema version %d", m.SchemaVersion)
+			}
+			if v, err := Verify(ctx, bak); err != nil || v != m.SchemaVersion {
+				t.Fatalf("verify: %d %v", v, err)
+			}
+			restored := filepath.Join(dir, "restored", "orbit.db")
+			if _, err := Restore(ctx, bak, restored); err != nil {
+				t.Fatal(err)
+			}
+			db, err := store.Open(ctx, store.Options{Path: restored, Migrations: migrations.Main(), BackupBeforeMigrate: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			var items, found int
+			if err := db.R.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM items), (SELECT count(*) FROM items_fts WHERE items_fts MATCH 'passport')`).Scan(&items, &found); err != nil {
+				t.Fatal(err)
+			}
+			if v, err := db.SchemaVersion(ctx); err != nil || v <= v040.Version || items != 67 || found != 1 {
+				t.Fatalf("after the restore: schema %d %v, %d items, %d found", v, err, items, found)
+			}
+		})
 	}
 }
