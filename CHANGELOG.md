@@ -14,7 +14,7 @@ secrets and recovery codes keep working.
 
 **The first start converts the migrations table** and, by default, writes a `.pre-<version>.bak` copy first. Going back
 to 0.4 or older after that is not supported: restore a backup made before the upgrade
-([upgrade.md](docs/guides/upgrade.md)).
+(see the upgrade guide).
 
 ### Changes to check
 
