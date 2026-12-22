@@ -2,7 +2,6 @@ package webhooks
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -43,7 +42,7 @@ type claimed struct {
 func (s *Service) claim(ctx context.Context, now time.Time) ([]claimed, error) {
 	claimID := ids.NewAt("clm", now)
 	var out []claimed
-	err := s.DB.Tx(ctx, func(tx *sql.Tx) error {
+	err := s.DB.Tx(ctx, func(tx *store.Tx) error {
 		// Deliveries about an item in the trash are never sent (restoring it
 		// does not bring them back; redeliver one after restoring).
 		// A delivery whose lease is still live is being sent right now: it is
@@ -179,7 +178,7 @@ func (s *Service) finish(ctx context.Context, c claimed, r result, disabled bool
 		latency = r.Latency.Milliseconds()
 	}
 	final := status
-	err := s.DB.Tx(ctx, func(tx *sql.Tx) error {
+	err := s.DB.Tx(ctx, func(tx *store.Tx) error {
 		// The item was trashed while this attempt was in flight: a delivery
 		// that would be retried is dead instead (restoring does not revive it).
 		// The transaction may run again after a busy commit, so status itself

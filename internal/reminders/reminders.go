@@ -177,7 +177,7 @@ func ValidateInputs(field string, in []ReminderInput) error {
 // the first offset reminder) in step after a reminder operation, inside the
 // reminder's transaction.
 type CalendarHook interface {
-	RemindersChanged(ctx context.Context, tx *sql.Tx, now time.Time, itemID string) error
+	RemindersChanged(ctx context.Context, tx *store.Tx, now time.Time, itemID string) error
 }
 
 // Service manages reminders.
@@ -297,12 +297,12 @@ func nullMS(v *int64) any {
 
 // recordReminder appends a reminder row change to the change feed (the
 // item's owner, or everyone for household items).
-func recordReminder(ctx context.Context, tx *sql.Tx, now time.Time, id, action string, it ItemTimes) error {
+func recordReminder(ctx context.Context, tx *store.Tx, now time.Time, id, action string, it ItemTimes) error {
 	return changes.Record(ctx, tx, now, changes.Change{Kind: changes.KindReminder, ID: id, Action: action, OwnerID: it.OwnerID,
 		Household: it.Visibility == "household"})
 }
 
-func insertTx(ctx context.Context, tx *sql.Tx, now time.Time, it ItemTimes, sp spec) (string, error) {
+func insertTx(ctx context.Context, tx *store.Tx, now time.Time, it ItemTimes, sp spec) (string, error) {
 	id := ids.NewAt(ids.Reminder, now)
 	fire := scheduleAt(sp.at, sp.anchor, sp.offset, it)
 	next := nextFire(fire, nil, nil, it.Status)
@@ -316,7 +316,7 @@ func insertTx(ctx context.Context, tx *sql.Tx, now time.Time, it ItemTimes, sp s
 
 // redefineTx applies a new definition to an existing reminder and
 // reschedules it.
-func redefineTx(ctx context.Context, tx *sql.Tx, now time.Time, it ItemTimes, cur row, sp spec) error {
+func redefineTx(ctx context.Context, tx *store.Tx, now time.Time, it ItemTimes, cur row, sp spec) error {
 	cur.at, cur.anchor, cur.offset = sp.at, sp.anchor, sp.offset
 	return writeSchedule(ctx, tx, now, it, cur, sp.channels, true)
 }
@@ -325,7 +325,7 @@ func redefineTx(ctx context.Context, tx *sql.Tx, now time.Time, it ItemTimes, cu
 // When fire_at moves, a snooze is dropped and a fired reminder is re-armed if
 // its new time is still ahead. The row is written only when something
 // changed (force writes the definition too).
-func writeSchedule(ctx context.Context, tx *sql.Tx, now time.Time, it ItemTimes, r row, channels []string, force bool) error {
+func writeSchedule(ctx context.Context, tx *store.Tx, now time.Time, it ItemTimes, r row, channels []string, force bool) error {
 	fire := scheduleAt(r.at, r.anchor, r.offset, it)
 	snoozed, fired := r.snoozed, r.fired
 	if !eqPtr(fire, r.fireAt) {
@@ -353,7 +353,7 @@ func writeSchedule(ctx context.Context, tx *sql.Tx, now time.Time, it ItemTimes,
 // ReplaceTx makes the item's reminders match in: listed ids are kept and
 // redefined, entries without id are added, and the rest are deleted. The
 // caller validated in with ValidateInputs.
-func ReplaceTx(ctx context.Context, tx *sql.Tx, now time.Time, it ItemTimes, in []ReminderInput) error {
+func ReplaceTx(ctx context.Context, tx *store.Tx, now time.Time, it ItemTimes, in []ReminderInput) error {
 	cur, err := listRows(ctx, tx, `r.item_id = ?`, it.ID)
 	if err != nil {
 		return err
@@ -407,7 +407,7 @@ func ReplaceTx(ctx context.Context, tx *sql.Tx, now time.Time, it ItemTimes, in 
 
 // RecomputeTx reschedules the item's reminders after its times or status
 // changed.
-func RecomputeTx(ctx context.Context, tx *sql.Tx, now time.Time, it ItemTimes) error {
+func RecomputeTx(ctx context.Context, tx *store.Tx, now time.Time, it ItemTimes) error {
 	cur, err := listRows(ctx, tx, `r.item_id = ?`, it.ID)
 	if err != nil {
 		return err
@@ -423,7 +423,7 @@ func RecomputeTx(ctx context.Context, tx *sql.Tx, now time.Time, it ItemTimes) e
 // SkipPassedTx marks the item's reminders whose time has passed as fired,
 // without a notification. Restoring an item from the trash calls it: what
 // came due while the item was in the trash does not fire late.
-func SkipPassedTx(ctx context.Context, tx *sql.Tx, now time.Time, itemID string) error {
+func SkipPassedTx(ctx context.Context, tx *store.Tx, now time.Time, itemID string) error {
 	_, err := tx.ExecContext(ctx, `UPDATE reminders SET fired_at = next_fire_at, next_fire_at = NULL, updated_at = ?, revision = revision + 1
 		WHERE item_id = ? AND next_fire_at IS NOT NULL AND next_fire_at <= ?`, domain.MS(now), itemID, domain.MS(now))
 	return err
@@ -474,7 +474,7 @@ func (s *Service) loadReminder(ctx context.Context, q store.Execer, id string) (
 
 // touch records the audit entry and the item change for a reminder write
 // (the reminder's own change row is written where the row changes).
-func touch(ctx context.Context, tx *sql.Tx, now time.Time, action, id string, it ItemTimes, details map[string]any) error {
+func touch(ctx context.Context, tx *store.Tx, now time.Time, action, id string, it ItemTimes, details map[string]any) error {
 	if details == nil {
 		details = map[string]any{}
 	}
@@ -519,7 +519,7 @@ func (s *Service) Create(ctx context.Context, itemID string, in ReminderInput) (
 		return nil, err
 	}
 	var id string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		it, err := s.loadItem(ctx, tx, itemID)
 		if err != nil {
 			return err
@@ -547,7 +547,7 @@ func (s *Service) Create(ctx context.Context, itemID string, in ReminderInput) (
 
 // Update changes a reminder's definition or channels.
 func (s *Service) Update(ctx context.Context, id string, rev int64, in ReminderPatch) (*Reminder, error) {
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, it, err := s.loadReminder(ctx, tx, id)
 		if err != nil {
 			return err
@@ -606,7 +606,7 @@ func (s *Service) Update(ctx context.Context, id string, rev int64, in ReminderP
 
 // Delete removes a reminder.
 func (s *Service) Delete(ctx context.Context, id string, rev int64) error {
-	return s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	return s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, it, err := s.loadReminder(ctx, tx, id)
 		if err != nil {
 			return err
@@ -629,7 +629,7 @@ func (s *Service) Delete(ctx context.Context, id string, rev int64) error {
 
 // calendarTx re-syncs the item's calendar event (its alarm) after a
 // reminder operation.
-func (s *Service) calendarTx(ctx context.Context, tx *sql.Tx, now time.Time, itemID string) error {
+func (s *Service) calendarTx(ctx context.Context, tx *store.Tx, now time.Time, itemID string) error {
 	if s.Calendar == nil {
 		return nil
 	}
@@ -665,7 +665,7 @@ func SnoozeUntil(now time.Time, in SnoozeInput) (time.Time, error) {
 
 var errItemClosed = domain.Conflict("the item is done or archived; reopen it before snoozing")
 
-func (s *Service) snoozeTx(ctx context.Context, tx *sql.Tx, now time.Time, cur row, it ItemTimes, until time.Time) error {
+func (s *Service) snoozeTx(ctx context.Context, tx *store.Tx, now time.Time, cur row, it ItemTimes, until time.Time) error {
 	u := domain.MS(until)
 	if _, err := tx.ExecContext(ctx, `UPDATE reminders SET snoozed_until = ?, fired_at = NULL, next_fire_at = ?, updated_at = ?, revision = revision + 1
 		WHERE id = ?`, u, u, domain.MS(now), cur.ID); err != nil {
@@ -679,7 +679,7 @@ func (s *Service) snoozeTx(ctx context.Context, tx *sql.Tx, now time.Time, cur r
 
 // Snooze makes a reminder fire again later (also after it fired).
 func (s *Service) Snooze(ctx context.Context, id string, rev int64, in SnoozeInput) (*Reminder, error) {
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		until, err := SnoozeUntil(now, in)
 		if err != nil {
 			return err
@@ -707,7 +707,7 @@ func (s *Service) Snooze(ctx context.Context, id string, rev int64, in SnoozeInp
 // fired (e.g. snoozing a mention).
 func (s *Service) SnoozeItem(ctx context.Context, itemID string, in SnoozeInput) (*Reminder, error) {
 	var id string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		until, err := SnoozeUntil(now, in)
 		if err != nil {
 			return err

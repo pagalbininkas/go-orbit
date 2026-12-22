@@ -8,6 +8,7 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/changes"
 
 	"github.com/aurimasniekis/go-orbit/internal/domain"
+	"github.com/aurimasniekis/go-orbit/internal/store"
 )
 
 // fireBatch bounds the reminders claimed in one transaction.
@@ -36,7 +37,7 @@ func (s *Service) FireDue(ctx context.Context) (int, error) {
 
 func (s *Service) fireBatch(ctx context.Context) (int, error) {
 	fired := 0
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		fired = 0
 		list, err := dueRows(ctx, tx, domain.MS(now))
 		if err != nil {
@@ -63,7 +64,7 @@ func (s *Service) fireBatch(ctx context.Context) (int, error) {
 	return fired, err
 }
 
-func dueRows(ctx context.Context, tx *sql.Tx, now int64) ([]due, error) {
+func dueRows(ctx context.Context, tx *store.Tx, now int64) ([]due, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT `+cols+`, i.owner_id, i.title, i.visibility, i.all_day, i.due_at, i.start_at
 		FROM reminders r JOIN items i ON i.id = r.item_id
 		WHERE r.next_fire_at IS NOT NULL AND r.next_fire_at <= ? AND i.trashed_at IS NULL ORDER BY r.next_fire_at, r.id LIMIT ?`, now, fireBatch)
@@ -98,7 +99,7 @@ func (s scannerWith) Scan(dest ...any) error { return s.sc.Scan(append(dest, s.e
 
 // fanOut enqueues the notifications, appends the event, audits and records
 // the change for one claimed reminder.
-func (s *Service) fanOut(ctx context.Context, tx *sql.Tx, now time.Time, d due) error {
+func (s *Service) fanOut(ctx context.Context, tx *store.Tx, now time.Time, d due) error {
 	at := domain.FromMS(*d.next)
 	var notify []string
 	for _, c := range d.Channels {

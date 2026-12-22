@@ -131,7 +131,7 @@ func (s *Service) CreateUser(ctx context.Context, in CreateUserInput) (*User, er
 	}
 	now := s.now()
 	id := ids.NewAt(ids.User, now)
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.tx(ctx, func(tx *store.Tx) error {
 		var pwAt any
 		if hash != nil {
 			pwAt = ms(now)
@@ -184,7 +184,7 @@ func (s *Service) UpdateUser(ctx context.Context, id string, in UpdateUserInput)
 		hash = h
 	}
 	now := s.now()
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.tx(ctx, func(tx *store.Tx) error {
 		u, err := s.userByID(ctx, tx, id)
 		if err != nil {
 			return err
@@ -258,7 +258,7 @@ func (s *Service) UpdateUser(ctx context.Context, id string, in UpdateUserInput)
 // DeleteUser removes a user and, by cascade, their sessions, tokens and links.
 func (s *Service) DeleteUser(ctx context.Context, id string) error {
 	now := s.now()
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	return s.tx(ctx, func(tx *store.Tx) error {
 		u, err := s.userByID(ctx, tx, id)
 		if err != nil {
 			return err
@@ -276,7 +276,7 @@ func (s *Service) DeleteUser(ctx context.Context, id string) error {
 	})
 }
 
-func (s *Service) ensureOtherAdmin(ctx context.Context, tx *sql.Tx, exceptID string) error {
+func (s *Service) ensureOtherAdmin(ctx context.Context, tx *store.Tx, exceptID string) error {
 	var n int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE role = 'admin' AND disabled_at IS NULL AND id != ?`, exceptID).Scan(&n); err != nil {
 		return err
@@ -295,7 +295,7 @@ func (s *Service) SetPassword(ctx context.Context, id, password string) error {
 		return ValidationError{"password", err.Error()}
 	}
 	now := s.now()
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	return s.tx(ctx, func(tx *store.Tx) error {
 		if _, err := s.userByID(ctx, tx, id); err != nil {
 			return err
 		}
@@ -341,7 +341,7 @@ func (s *Service) ChangePassword(ctx context.Context, userID, currentSessionID, 
 		return ValidationError{"new_password", err.Error()}
 	}
 	now := s.now()
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	return s.tx(ctx, func(tx *store.Tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, password_changed_at = ?, updated_at = ?, revision = revision + 1 WHERE id = ?`,
 			h, ms(now), ms(now), userID); err != nil {
 			return err

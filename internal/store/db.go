@@ -1,6 +1,7 @@
 // Package store owns SQLite access: connection setup, schema migrations,
 // transactions and repositories. Each database runs in WAL mode with a single
-// writer connection (immediate transactions) and a small read-only pool.
+// writer connection (immediate transactions) and a small read-only pool, as
+// go-x sqlitedb opens it.
 package store
 
 import (
@@ -10,7 +11,6 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,14 +19,25 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aurimasniekis/go-x/sqlitedb"
+
 	_ "modernc.org/sqlite" // pure-Go SQLite driver
 )
 
+// busyTimeout is how long a statement waits for another process's lock.
+const busyTimeout = 10 * time.Second
+
+// Tx is one attempt of a write transaction run by DB.Tx.
+type Tx = sqlitedb.Tx
+
 // DB wraps separate writer and reader handles for one SQLite file.
 type DB struct {
-	W    *sql.DB
-	R    *sql.DB
-	path string
+	// W is the writer connection, for single statements only: a transaction
+	// begun on it does not take the write lock up front. Use Tx.
+	W *sql.DB
+	// R is the read-only pool.
+	R  *sql.DB
+	db *sqlitedb.DB
 }
 
 // Options configures Open.
@@ -38,6 +49,8 @@ type Options struct {
 	// BackupBeforeMigrate writes <path>.pre-<version>.bak before applying
 	// pending migrations to an existing database.
 	BackupBeforeMigrate bool
+	// SQLite adds options for the database handle (tests inject busy commits).
+	SQLite []sqlitedb.Option
 }
 
 // Open opens (creating if needed) the database and applies pending migrations.
@@ -48,37 +61,15 @@ func Open(ctx context.Context, o Options) (*DB, error) {
 	if o.Readers <= 0 {
 		o.Readers = 4
 	}
-	if err := os.MkdirAll(filepath.Dir(o.Path), 0o700); err != nil {
-		return nil, fmt.Errorf("create data dir: %w", err)
-	}
-	if err := privateFiles(o.Path); err != nil {
-		return nil, err
-	}
-	base := url.Values{}
-	for _, p := range []string{"journal_mode(WAL)", "busy_timeout(10000)", "foreign_keys(1)", "synchronous(NORMAL)"} {
-		base.Add("_pragma", p)
-	}
-	wq := cloneValues(base)
-	wq.Set("_txlock", "immediate")
-	w, err := sql.Open("sqlite", "file:"+o.Path+"?"+wq.Encode())
+	// Page cache and auto-vacuum stay at SQLite's own defaults, which Orbit's
+	// databases have always used.
+	s, err := sqlitedb.Open(ctx, o.Path, append([]sqlitedb.Option{sqlitedb.WithReaders(o.Readers), sqlitedb.WithBusyTimeout(busyTimeout),
+		sqlitedb.WithSynchronous(sqlitedb.SynchronousNormal), sqlitedb.WithCacheKiB(0), sqlitedb.WithAutoVacuum(sqlitedb.AutoVacuumNone)},
+		o.SQLite...)...)
 	if err != nil {
-		return nil, err
-	}
-	w.SetMaxOpenConns(1)
-	w.SetConnMaxIdleTime(0)
-	rq := cloneValues(base)
-	rq.Add("_pragma", "query_only(1)")
-	r, err := sql.Open("sqlite", "file:"+o.Path+"?"+rq.Encode())
-	if err != nil {
-		w.Close()
-		return nil, err
-	}
-	r.SetMaxOpenConns(o.Readers)
-	db := &DB{W: w, R: r, path: o.Path}
-	if err := w.PingContext(ctx); err != nil {
-		db.Close()
 		return nil, fmt.Errorf("open database: %w", err)
 	}
+	db := &DB{W: s.Write(), R: s.Read(), db: s}
 	if o.Migrations != nil {
 		if err := db.migrate(ctx, o.Migrations, o.BackupBeforeMigrate, o.Log); err != nil {
 			db.Close()
@@ -88,19 +79,11 @@ func Open(ctx context.Context, o Options) (*DB, error) {
 	return db, nil
 }
 
-func cloneValues(v url.Values) url.Values {
-	out := url.Values{}
-	for k, vs := range v {
-		out[k] = append([]string(nil), vs...)
-	}
-	return out
-}
+// Close waits for running transactions and closes both handles.
+func (db *DB) Close() error { return db.db.Close() }
 
-// Close closes both handles.
-func (db *DB) Close() error { return errors.Join(db.R.Close(), db.W.Close()) }
-
-// Path returns the database file path.
-func (db *DB) Path() string { return db.path }
+// Path returns the absolute path of the database file.
+func (db *DB) Path() string { return db.db.Path() }
 
 // Ping checks the writer and reader connections.
 func (db *DB) Ping(ctx context.Context) error {
@@ -110,28 +93,18 @@ func (db *DB) Ping(ctx context.Context) error {
 	return db.R.PingContext(ctx)
 }
 
-// Tx runs fn in an immediate write transaction. The single writer connection
-// serializes all write transactions,.
-func (db *DB) Tx(ctx context.Context, fn func(tx *sql.Tx) error) error {
-	tx, err := db.W.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	if err := fn(tx); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	return tx.Commit()
-}
+// VerifyPragmas checks that every connection has the settings Open asked for.
+func (db *DB) VerifyPragmas(ctx context.Context) error { return db.db.VerifyPragmas(ctx) }
 
-// BackupTo writes a consistent online copy of the database to dst using
-// VACUUM INTO. dst must not exist.
-func (db *DB) BackupTo(ctx context.Context, dst string) error {
-	if err := CreatePrivate(dst); err != nil {
-		return fmt.Errorf("backup target %s: %w", dst, err)
-	}
-	_, err := db.W.ExecContext(ctx, `VACUUM INTO ?`, dst)
-	return err
+// Tx runs fn in an immediate write transaction. The single writer connection
+// serializes all write transactions.
+//
+// When SQLite reports the database busy, also at commit, the transaction is
+// rolled back and fn runs again: it must reset what it hands to its caller,
+// and side effects other than the transaction's own writes belong in
+// tx.AfterCommit.
+func (db *DB) Tx(ctx context.Context, fn func(tx *Tx) error) error {
+	return db.db.Tx(ctx, "", fn)
 }
 
 // CreatePrivate creates an empty 0600 file that must not exist yet. SQLite
@@ -143,21 +116,6 @@ func CreatePrivate(path string) error {
 		return err
 	}
 	return f.Close()
-}
-
-// privateFiles makes the database and its WAL and shared-memory files
-// owner-only. SQLite creates the -wal and -shm files with the database
-// file's mode, so a 0600 database keeps them private too.
-func privateFiles(path string) error {
-	if err := CreatePrivate(path); err != nil && !errors.Is(err, os.ErrExist) {
-		return fmt.Errorf("create database: %w", err)
-	}
-	for _, p := range []string{path, path + "-wal", path + "-shm"} {
-		if err := os.Chmod(p, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("protect %s: %w", filepath.Base(p), err)
-		}
-	}
-	return nil
 }
 
 var migrationName = regexp.MustCompile(`^(\d{17})_([a-z0-9]+(?:_[a-z0-9]+)*)_up\.sql$`)
@@ -226,12 +184,9 @@ func (db *DB) migrate(ctx context.Context, fsys fs.FS, backup bool, log *slog.Lo
 		return nil
 	}
 	if backup && len(applied) > 0 {
-		dst := fmt.Sprintf("%s.pre-%d.bak", db.path, pending[0].version)
+		dst := fmt.Sprintf("%s.pre-%d.bak", db.Path(), pending[0].version)
 		if _, err := os.Stat(dst); errors.Is(err, os.ErrNotExist) {
-			if err := CreatePrivate(dst); err != nil {
-				return fmt.Errorf("pre-migration backup: %w", err)
-			}
-			if _, err := db.W.ExecContext(ctx, `VACUUM INTO ?`, dst); err != nil {
+			if err := db.db.Snapshot(ctx, dst); err != nil {
 				return fmt.Errorf("pre-migration backup: %w", err)
 			}
 			log.Info("db.migration.backup", "path", dst)
@@ -254,7 +209,7 @@ func (db *DB) migrate(ctx context.Context, fsys fs.FS, backup bool, log *slog.Lo
 		if err := tx.Commit(); err != nil {
 			return err
 		}
-		log.Info("db.migration.applied", "db", filepath.Base(db.path), "version", m.version, "name", m.name)
+		log.Info("db.migration.applied", "db", filepath.Base(db.Path()), "version", m.version, "name", m.name)
 	}
 	return nil
 }

@@ -38,7 +38,7 @@ type claimedLink struct {
 func (s *Service) claim(ctx context.Context, now time.Time) ([]claimedLink, error) {
 	claimID := ids.NewAt("clm", now)
 	var out []claimedLink
-	err := s.DB.Tx(ctx, func(tx *sql.Tx) error {
+	err := s.DB.Tx(ctx, func(tx *store.Tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE calendar_links SET lease_until = ?, claim_id = ? WHERE item_id IN (
 			SELECT l.item_id FROM calendar_links l JOIN calendar_accounts a ON a.id = l.account_id
 			WHERE l.state IN ('pending', 'deleting') AND l.next_attempt_at IS NOT NULL AND l.next_attempt_at <= ?
@@ -146,7 +146,7 @@ func (s *Service) backoff(attempts int, retryAfter time.Duration) time.Duration 
 // finish records the outcome if the claim still holds. A change queued while
 // the call ran (a new generation) is never marked synced: it stays due.
 func (s *Service) finish(ctx context.Context, c claimedLink, o outcome) error {
-	return s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	return s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		var gen int64
 		err := tx.QueryRowContext(ctx, `SELECT generation FROM calendar_links WHERE item_id = ? AND claim_id = ?`, c.ItemID, c.ClaimID).Scan(&gen)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -217,7 +217,9 @@ func (s *Service) finish(ctx context.Context, c claimedLink, o outcome) error {
 			if kind == KindTransient {
 				msg += " (gave up after " + strconv.Itoa(attempts) + " attempts; promote the item again to retry)"
 			}
-			s.o.Log.WarnContext(ctx, "calendar.write_failed", "item_id", c.ItemID, "account_id", c.AccountID, "state", c.State, "error", msg)
+			tx.AfterCommit(func() {
+				s.o.Log.WarnContext(ctx, "calendar.write_failed", "item_id", c.ItemID, "account_id", c.AccountID, "state", c.State, "error", msg)
+			})
 			if c.State == StateDeleting {
 				var exists int
 				_ = tx.QueryRowContext(ctx, `SELECT count(*) FROM items WHERE id = ?`, c.ItemID).Scan(&exists)

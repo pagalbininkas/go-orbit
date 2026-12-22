@@ -223,7 +223,7 @@ func (s *Service) Subscribe(ctx context.Context, in PushSubscriptionInput) (*Pus
 	uid, _ := domain.Viewer(ctx)
 	endpoint := strings.TrimSpace(in.Endpoint)
 	var id string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM push_subscriptions WHERE user_id = ? AND endpoint <> ?`, uid, endpoint).Scan(&n); err != nil {
 			return err
@@ -289,7 +289,7 @@ func Count(ctx context.Context, q store.Execer, userID string) (int, error) {
 // Delete removes one of the caller's subscriptions.
 func (s *Service) Delete(ctx context.Context, id string) error {
 	uid, _ := domain.Viewer(ctx)
-	return s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	return s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE id = ? AND user_id = ?`, id, uid)
 		if err != nil {
 			return err
@@ -424,13 +424,13 @@ func (s *Service) Send(ctx context.Context, d notify.Delivery) (string, error) {
 }
 
 // recordSub appends a push_subscription change for its user.
-func recordSub(ctx context.Context, tx *sql.Tx, now time.Time, id, action, userID string) error {
+func recordSub(ctx context.Context, tx *store.Tx, now time.Time, id, action, userID string) error {
 	return changes.Record(ctx, tx, now, changes.Change{Kind: changes.KindPushSubscription, ID: id, Action: action, OwnerID: userID})
 }
 
 // expire removes a subscription the push service no longer knows.
 func (s *Service) expire(ctx context.Context, id, userID string, code int) {
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE id = ?`, id); err != nil {
 			return err
 		}

@@ -481,7 +481,7 @@ func (s *Service) refreshMetadataClient(ctx context.Context, clientID string, fo
 		}
 		return c, err
 	}
-	err = s.tx(ctx, func(tx *sql.Tx) error {
+	err = s.tx(ctx, func(tx *store.Tx) error {
 		old, err := s.oauthClient(ctx, tx, `client_id = ?`, clientID)
 		if err != nil {
 			return err

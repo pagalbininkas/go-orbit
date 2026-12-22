@@ -11,6 +11,7 @@ import (
 	"github.com/aurimasniekis/go-x/auth/otp"
 
 	"github.com/aurimasniekis/go-orbit/internal/audit"
+	"github.com/aurimasniekis/go-orbit/internal/store"
 )
 
 const recoveryCodeCount = 10
@@ -53,7 +54,7 @@ func (s *Service) StartTOTPEnrollment(ctx context.Context, userID string) (*TOTP
 func (s *Service) ConfirmTOTPEnrollment(ctx context.Context, userID, sessionID, code string) ([]string, error) {
 	now := s.now()
 	var codes []string
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.tx(ctx, func(tx *store.Tx) error {
 		var secret string
 		var created int64
 		if err := tx.QueryRowContext(ctx, `SELECT secret, created_at FROM totp_enrollments WHERE user_id = ?`, userID).Scan(&secret, &created); err != nil {
@@ -98,7 +99,7 @@ func (s *Service) DisableTOTP(ctx context.Context, userID string) error {
 		return ErrTOTPRequired
 	}
 	now := s.now()
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	return s.tx(ctx, func(tx *store.Tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE users SET totp_secret = NULL, totp_enabled_at = NULL, updated_at = ?, revision = revision + 1 WHERE id = ?`, ms(now), userID); err != nil {
 			return err
 		}
@@ -113,7 +114,7 @@ func (s *Service) DisableTOTP(ctx context.Context, userID string) error {
 func (s *Service) RegenerateRecoveryCodes(ctx context.Context, userID string) ([]string, error) {
 	now := s.now()
 	var codes []string
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.tx(ctx, func(tx *store.Tx) error {
 		u, err := s.userByID(ctx, tx, userID)
 		if err != nil {
 			return err
@@ -129,7 +130,7 @@ func (s *Service) RegenerateRecoveryCodes(ctx context.Context, userID string) ([
 	return codes, err
 }
 
-func replaceRecoveryCodes(ctx context.Context, tx *sql.Tx, userID string) ([]string, error) {
+func replaceRecoveryCodes(ctx context.Context, tx *store.Tx, userID string) ([]string, error) {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM recovery_codes WHERE user_id = ?`, userID); err != nil {
 		return nil, err
 	}
@@ -167,7 +168,7 @@ func totpStep(secret, code string, now time.Time) (int64, bool) {
 // with ErrInvalidCode when a code of that step or a later one was already
 // accepted: a code works once (RFC 6238 section 5.2). The conditional update
 // makes concurrent uses of one code race safely.
-func useTOTPStep(ctx context.Context, tx *sql.Tx, userID string, step int64) error {
+func useTOTPStep(ctx context.Context, tx *store.Tx, userID string, step int64) error {
 	res, err := tx.ExecContext(ctx, `UPDATE users SET totp_last_step = ? WHERE id = ? AND coalesce(totp_last_step, -1) < ?`, step, userID, step)
 	if err != nil {
 		return err
@@ -179,7 +180,7 @@ func useTOTPStep(ctx context.Context, tx *sql.Tx, userID string, step int64) err
 }
 
 // checkCode accepts a TOTP code or consumes a recovery code.
-func (s *Service) checkCode(ctx context.Context, tx *sql.Tx, u *userRow, code string, now time.Time) (string, error) {
+func (s *Service) checkCode(ctx context.Context, tx *store.Tx, u *userRow, code string, now time.Time) (string, error) {
 	if !u.TOTPEnabled {
 		return "", ErrInvalidCode
 	}
@@ -214,7 +215,7 @@ func (s *Service) RecoveryCodesRemaining(ctx context.Context, userID string) (in
 	return n, err
 }
 
-func matchRecoveryCode(ctx context.Context, tx *sql.Tx, userID, want string) (int64, error) {
+func matchRecoveryCode(ctx context.Context, tx *store.Tx, userID, want string) (int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, code_hash FROM recovery_codes WHERE user_id = ? AND used_at IS NULL`, userID)
 	if err != nil {
 		return 0, err

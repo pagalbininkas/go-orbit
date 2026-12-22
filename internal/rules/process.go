@@ -271,7 +271,7 @@ func (p *Processor) apply(ctx context.Context, c *compiled, ev Event, env Env) e
 		}
 		return skip("no item matched the target")
 	}
-	_, err = p.Items.UpdateWith(sctx, t.id, t.revision, pl.patch(t.mentions), func(ctx context.Context, tx *sql.Tx, now time.Time) error {
+	_, err = p.Items.UpdateWith(sctx, t.id, t.revision, pl.patch(t.mentions), func(ctx context.Context, tx *store.Tx, now time.Time) error {
 		row.outcome, row.action, row.itemID = OutcomeMatched, "updated", t.id
 		_, err := p.Log.insert(ctx, tx, now, row)
 		return err
@@ -282,7 +282,7 @@ func (p *Processor) apply(ctx context.Context, c *compiled, ev Event, env Env) e
 func (p *Processor) create(ctx context.Context, c *compiled, ev Event, pl *plan, row logRow, fail func(string) error) error {
 	_, err := p.Items.Create(ctx, pl.createInput(sourceMeta(c.rule, ev)), items.CreateOptions{Source: "pulse", OwnerID: c.rule.OwnerID,
 		SourceEventID: SourceEventID(c.rule.ID, ev.ID), Triaged: deref(pl.triaged),
-		AfterWrite: func(ctx context.Context, tx *sql.Tx, now time.Time, id string, existed bool) error {
+		AfterWrite: func(ctx context.Context, tx *store.Tx, now time.Time, id string, existed bool) error {
 			row.outcome, row.action, row.itemID = OutcomeMatched, "created", id
 			if existed {
 				row.outcome, row.action = OutcomeDuplicate, ""

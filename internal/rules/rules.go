@@ -384,7 +384,7 @@ func fieldsJSON(f map[string]string) string {
 	return string(b)
 }
 
-func (s *Service) record(ctx context.Context, tx *sql.Tx, now time.Time, kind events.Kind, action string, r Rule) error {
+func (s *Service) record(ctx context.Context, tx *store.Tx, now time.Time, kind events.Kind, action string, r Rule) error {
 	if err := changes.Record(ctx, tx, now, changes.Change{Kind: changes.KindPulseRule, ID: r.ID, Action: action, OwnerID: r.OwnerID}); err != nil {
 		return err
 	}
@@ -408,7 +408,7 @@ func (s *Service) Create(ctx context.Context, in RuleInput) (*Rule, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err = s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		r.ID, r.OwnerID, r.Revision = ids.NewAt(ids.Rule, now), p.UserID, 1
 		if _, err := tx.ExecContext(ctx, `INSERT INTO pulse_rules(id, owner_id, name, description, enabled, subject, when_expr, action, target,
 			fallback_create, fields, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -435,7 +435,7 @@ func (s *Service) Update(ctx context.Context, id string, rev int64, in RuleInput
 	if err != nil {
 		return nil, err
 	}
-	err = s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err = s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.get(ctx, tx, id)
 		if err != nil {
 			return err
@@ -465,7 +465,7 @@ func (s *Service) Update(ctx context.Context, id string, rev int64, in RuleInput
 
 // Delete removes a rule. Its event log rows stay until pruned.
 func (s *Service) Delete(ctx context.Context, id string, rev int64) error {
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.get(ctx, tx, id)
 		if err != nil {
 			return err

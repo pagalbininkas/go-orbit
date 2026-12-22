@@ -357,7 +357,7 @@ func nextFolderPosition(ctx context.Context, q store.Execer, user, parent, excep
 	return pos, err
 }
 
-func recordFolder(ctx context.Context, tx *sql.Tx, now time.Time, ev *events.Recorder, kind events.Kind, action, id, owner string, household bool, rev int64) error {
+func recordFolder(ctx context.Context, tx *store.Tx, now time.Time, ev *events.Recorder, kind events.Kind, action, id, owner string, household bool, rev int64) error {
 	c := changes.Change{Kind: changes.KindViewFolder, ID: id, Action: action, OwnerID: owner, Household: household}
 	if err := changes.Record(ctx, tx, now, c); err != nil {
 		return err
@@ -380,7 +380,7 @@ func (s *Service) CreateFolder(ctx context.Context, in FolderInput) (*Folder, er
 		return nil, domain.Invalid("owner", "view folders are created by a user")
 	}
 	var id string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		if err := s.validateFolder(ctx, tx, uid, &in); err != nil {
 			return err
 		}
@@ -440,7 +440,7 @@ func (s *Service) folderEditable(ctx context.Context, f *Folder) error {
 // it last there unless a position is given. On a folder shared with the
 // caller see placeSharedFolder.
 func (s *Service) UpdateFolder(ctx context.Context, id string, rev int64, in FolderInput) (*Folder, error) {
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.getFolder(ctx, tx, id)
 		if err != nil {
 			return err
@@ -508,7 +508,7 @@ func (s *Service) UpdateFolder(ctx context.Context, id string, rev int64, in Fol
 // the top level) and position may change, saved as their own placement;
 // everything else, and any change to a folder inside the share, is the
 // owner's (notOwner). The revision is the one the recipient reads.
-func (s *Service) placeSharedFolder(ctx context.Context, tx *sql.Tx, now time.Time, id string, rev int64, in FolderInput, notOwner error) error {
+func (s *Service) placeSharedFolder(ctx context.Context, tx *store.Tx, now time.Time, id string, rev int64, in FolderInput, notOwner error) error {
 	uid, _ := domain.Viewer(ctx)
 	f, err := s.treeFolder(ctx, tx, id)
 	if err != nil {
@@ -580,7 +580,7 @@ func (s *Service) placeSharedFolder(ctx context.Context, tx *sql.Tx, now time.Ti
 // them, shared folders they placed there) is only moved to the parent.
 func (s *Service) DeleteFolder(ctx context.Context, id string, rev int64, deleteViews bool) (*FolderDeleted, error) {
 	out := &FolderDeleted{}
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		// Start empty: the transaction may run again after a busy commit.
 		*out = FolderDeleted{DeletedFolders: []string{}, DeletedViews: []string{}, MovedFolders: []string{}, MovedViews: []string{}}
 		cur, err := s.getFolder(ctx, tx, id)
@@ -660,7 +660,7 @@ func ownSubtree(ctx context.Context, q store.Execer, id string) ([]string, error
 
 // deleteFolderViews deletes the owner's views filed in any of the folders,
 // each with its audit row, change row and event, as a single view delete.
-func (s *Service) deleteFolderViews(ctx context.Context, tx *sql.Tx, now time.Time, owner string, folders []string, out *FolderDeleted) error {
+func (s *Service) deleteFolderViews(ctx context.Context, tx *store.Tx, now time.Time, owner string, folders []string, out *FolderDeleted) error {
 	in, args := inList(folders)
 	list, err := store.Query(ctx, tx, func(sc store.Scanner) (View, error) {
 		var v View
@@ -696,7 +696,7 @@ func (s *Service) deleteFolderViews(ctx context.Context, tx *sql.Tx, now time.Ti
 
 // moveFoldersUp moves to parent the shared folders the owner placed in any
 // of the folders and, with own, the owner's subfolders of them.
-func (s *Service) moveFoldersUp(ctx context.Context, tx *sql.Tx, now time.Time, owner, parent string, folders []string, own, shared bool, out *FolderDeleted) error {
+func (s *Service) moveFoldersUp(ctx context.Context, tx *store.Tx, now time.Time, owner, parent string, folders []string, own, shared bool, out *FolderDeleted) error {
 	type child struct {
 		id    string
 		rev   int64
@@ -761,7 +761,7 @@ func (s *Service) moveFoldersUp(ctx context.Context, tx *sql.Tx, now time.Time, 
 // moveViewsUp moves to parent the views shared with the owner that they
 // filed in any of the folders (only those they still see) and, with own,
 // the owner's views in them.
-func (s *Service) moveViewsUp(ctx context.Context, tx *sql.Tx, now time.Time, owner, parent string, folders []string, own, shared bool, out *FolderDeleted) error {
+func (s *Service) moveViewsUp(ctx context.Context, tx *store.Tx, now time.Time, owner, parent string, folders []string, own, shared bool, out *FolderDeleted) error {
 	type moved struct {
 		view View
 		own  bool

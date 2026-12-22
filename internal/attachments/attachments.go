@@ -303,7 +303,7 @@ func (s *Service) Upload(ctx context.Context, in UploadInput) (*Attachment, erro
 	filename := SanitizeFilename(in.Filename)
 	uid, _ := domain.Viewer(ctx)
 	metaJSON, _ := json.Marshal(meta)
-	err = s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err = s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		var item any
 		owner, household := uid, false
 		if in.ItemID != "" {
@@ -462,7 +462,7 @@ func (s *Service) UpdateMeta(ctx context.Context, id string, rev int64, meta map
 	if err := validateMeta(meta); err != nil {
 		return nil, err
 	}
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.get(ctx, tx, id, false)
 		if err != nil {
 			return err
@@ -524,7 +524,7 @@ func validateMeta(meta map[string]any) error {
 	return v.Err()
 }
 
-func (s *Service) recordChange(ctx context.Context, tx *sql.Tx, now time.Time, a *Attachment, action string) error {
+func (s *Service) recordChange(ctx context.Context, tx *store.Tx, now time.Time, a *Attachment, action string) error {
 	owner, household := a.uploaderID, false
 	if a.ItemID != nil {
 		var err error
@@ -543,7 +543,7 @@ func (s *Service) recordChange(ctx context.Context, tx *sql.Tx, now time.Time, a
 
 // Delete marks an attachment deleted; the purge job removes its bytes.
 func (s *Service) Delete(ctx context.Context, id string, rev int64) error {
-	return s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	return s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.get(ctx, tx, id, false)
 		if err != nil {
 			return err
@@ -570,7 +570,7 @@ func (s *Service) Delete(ctx context.Context, id string, rev int64) error {
 
 // LinkTx links the caller's unlinked uploads to an item inside the item's
 // transaction. Every id must be an unlinked upload by the same user.
-func LinkTx(ctx context.Context, tx *sql.Tx, now time.Time, itemID, uploaderID string, attachmentIDs []string) error {
+func LinkTx(ctx context.Context, tx *store.Tx, now time.Time, itemID, uploaderID string, attachmentIDs []string) error {
 	for _, id := range attachmentIDs {
 		res, err := tx.ExecContext(ctx, `UPDATE attachments SET item_id = ?, updated_at = ?, revision = revision + 1
 			WHERE id = ? AND item_id IS NULL AND deleted_at IS NULL AND uploader_id = ?`, itemID, domain.MS(now), id, uploaderID)
@@ -586,7 +586,7 @@ func LinkTx(ctx context.Context, tx *sql.Tx, now time.Time, itemID, uploaderID s
 
 // DeleteForItemTx marks an item's attachments deleted (the item is being
 // deleted); the purge job removes their bytes.
-func DeleteForItemTx(ctx context.Context, tx *sql.Tx, ev *events.Recorder, now time.Time, itemID string) error {
+func DeleteForItemTx(ctx context.Context, tx *store.Tx, ev *events.Recorder, now time.Time, itemID string) error {
 	list, err := store.Query(ctx, tx, scan, `SELECT `+cols+` FROM attachments a WHERE a.item_id = ? AND a.deleted_at IS NULL`, itemID)
 	if err != nil {
 		return err

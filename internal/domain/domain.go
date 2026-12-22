@@ -133,14 +133,14 @@ type Notification struct {
 // Notifier enqueues a notification in the caller's transaction; delivery
 // happens after commit through the notify outbox.
 type Notifier interface {
-	Notify(ctx context.Context, tx *sql.Tx, userID string, m Notification) error
+	Notify(ctx context.Context, tx *store.Tx, userID string, m Notification) error
 }
 
 // Tx runs fn in a write transaction with the current time, then wakes the
 // change feed's subscribers once the transaction has committed.
-func (d Deps) Tx(ctx context.Context, fn func(tx *sql.Tx, now time.Time) error) error {
+func (d Deps) Tx(ctx context.Context, fn func(tx *store.Tx, now time.Time) error) error {
 	now := d.Clock.Now()
-	if err := d.DB.Tx(ctx, func(tx *sql.Tx) error { return fn(tx, now) }); err != nil {
+	if err := d.DB.Tx(ctx, func(tx *store.Tx) error { return fn(tx, now) }); err != nil {
 		return err
 	}
 	d.Changes.Notify()
@@ -148,7 +148,7 @@ func (d Deps) Tx(ctx context.Context, fn func(tx *sql.Tx, now time.Time) error) 
 }
 
 // Audit records an audit entry in tx.
-func Audit(ctx context.Context, tx *sql.Tx, now time.Time, action, kind, id string, details map[string]any) error {
+func Audit(ctx context.Context, tx *store.Tx, now time.Time, action, kind, id string, details map[string]any) error {
 	return audit.Record(ctx, tx, now, audit.Entry{Action: action, TargetKind: kind, TargetID: id, Details: details})
 }
 

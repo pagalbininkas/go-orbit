@@ -174,7 +174,7 @@ func (s *Service) CreateOAuthClient(ctx context.Context, in OAuthClientInput) (*
 	if in.RegisteredIP != "" {
 		ip = in.RegisteredIP
 	}
-	err = s.tx(ctx, func(tx *sql.Tx) error {
+	err = s.tx(ctx, func(tx *store.Tx) error {
 		if in.Kind == OAuthKindDCR || in.Kind == OAuthKindCIMD {
 			if err := s.admitUnusedClient(ctx, tx, in.Kind, c.ClientID, now); err != nil {
 				return err
@@ -251,7 +251,7 @@ func (s *Service) ListOAuthClients(ctx context.Context) ([]OAuthClient, error) {
 // codes, pending requests and remembered consents.
 func (s *Service) DeleteOAuthClient(ctx context.Context, id string) error {
 	now := s.now()
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	return s.tx(ctx, func(tx *store.Tx) error {
 		c, err := s.oauthClient(ctx, tx, `id = ?`, id)
 		if err != nil {
 			return err
@@ -275,7 +275,7 @@ func (s *Service) RotateOAuthClientSecret(ctx context.Context, id string, revisi
 	now := s.now()
 	secret := newClientSecret()
 	var out *OAuthClient
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.tx(ctx, func(tx *store.Tx) error {
 		c, err := s.oauthClient(ctx, tx, `id = ?`, id)
 		if err != nil {
 			return err
@@ -320,7 +320,7 @@ type OAuthClientUpdate struct {
 func (s *Service) UpdateOAuthClient(ctx context.Context, id string, in OAuthClientUpdate) (*OAuthClient, error) {
 	now := s.now()
 	var out *OAuthClient
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.tx(ctx, func(tx *store.Tx) error {
 		c, err := s.oauthClient(ctx, tx, `id = ?`, id)
 		if err != nil {
 			return err

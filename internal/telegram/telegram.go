@@ -196,7 +196,7 @@ func ListLinks(ctx context.Context, q store.Execer) ([]TelegramLink, error) {
 // Unlink removes one of the caller's linked chats.
 func Unlink(ctx context.Context, d domain.Deps, id string) error {
 	uid, _ := domain.Viewer(ctx)
-	return d.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	return d.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM telegram_links WHERE id = ? AND user_id = ?`, id, uid)
 		if err != nil {
 			return err
@@ -241,7 +241,7 @@ func (s *Service) CreateLinkCode(ctx context.Context) (*TelegramLinkCode, error)
 	s.ensureMe(ctx)
 	code := newCode()
 	var exp time.Time
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		exp = now.Add(CodeTTL).UTC()
 		if _, err := tx.ExecContext(ctx, `DELETE FROM telegram_link_codes WHERE user_id = ? OR expires_at < ?`, uid, domain.MS(now)); err != nil {
 			return err
@@ -421,7 +421,7 @@ func (s *Service) message(ctx context.Context, m *Message) error {
 // link redeems a code for the sending chat.
 func (s *Service) link(ctx context.Context, m *Message, code string) error {
 	var msg string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		var uid string
 		var exp int64
 		err := tx.QueryRowContext(ctx, `SELECT user_id, expires_at FROM telegram_link_codes WHERE code_hash = ?`, codeHash(code)).Scan(&uid, &exp)

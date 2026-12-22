@@ -385,7 +385,7 @@ func (s *Service) validate(ctx context.Context, q store.Execer, in *ViewInput, s
 // record appends the change row and event of a view change. The row is for
 // the household when the view is shared, directly or (read as its owner
 // reads it) through its folder, so recipients' clients refetch it.
-func record(ctx context.Context, tx *sql.Tx, now time.Time, ev *events.Recorder, kind events.Kind, action string, v *View, rev int64) error {
+func record(ctx context.Context, tx *store.Tx, now time.Time, ev *events.Recorder, kind events.Kind, action string, v *View, rev int64) error {
 	owner := ""
 	if v.OwnerID != nil {
 		owner = *v.OwnerID
@@ -418,7 +418,7 @@ func (s *Service) Create(ctx context.Context, in ViewInput) (*View, error) {
 		return nil, domain.Invalid("owner", "views are created by a user")
 	}
 	var id string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		if err := s.validate(ctx, tx, &in, false); err != nil {
 			return err
 		}
@@ -472,7 +472,7 @@ func (s *Service) editable(ctx context.Context, v *View) error {
 // Update replaces a view's editable fields. System views keep their slug.
 func (s *Service) Update(ctx context.Context, idOrSlug string, rev int64, in ViewInput) (*View, error) {
 	var id string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.get(ctx, tx, idOrSlug)
 		if err != nil {
 			return err
@@ -561,7 +561,7 @@ func (s *Service) Update(ctx context.Context, idOrSlug string, rev int64, in Vie
 // presentation (layout, group_by, sort, visible_fields, options) is saved as
 // the user's preference; name, icon, icon_style, description, filter and position are
 // shared and change for everyone, only when they differ.
-func (s *Service) updateSystemForUser(ctx context.Context, tx *sql.Tx, now time.Time, uid string, cur *View, in ViewInput) error {
+func (s *Service) updateSystemForUser(ctx context.Context, tx *store.Tx, now time.Time, uid string, cur *View, in ViewInput) error {
 	pos := cur.Position
 	if in.Position != nil {
 		pos = *in.Position
@@ -606,7 +606,7 @@ func (s *Service) ResetPreferences(ctx context.Context, idOrSlug string) (*View,
 		return nil, domain.Invalid("user", "view preferences belong to a user")
 	}
 	var id string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.get(ctx, tx, idOrSlug)
 		if err != nil {
 			return err
@@ -649,7 +649,7 @@ func (s *Service) Order(ctx context.Context, list []string) ([]View, error) {
 	if len(list) == 0 || len(list) > MaxOrder {
 		return nil, domain.Invalid("ids", "list 1-%d view ids", MaxOrder)
 	}
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		seen := map[string]bool{}
 		var moved []string
 		for i, ref := range list {
@@ -711,7 +711,7 @@ func (s *Service) Order(ctx context.Context, list []string) ([]View, error) {
 
 // Delete removes a custom view. System views cannot be deleted.
 func (s *Service) Delete(ctx context.Context, idOrSlug string, rev int64) error {
-	return s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	return s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.get(ctx, tx, idOrSlug)
 		if err != nil {
 			return err

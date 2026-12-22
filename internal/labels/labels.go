@@ -243,7 +243,7 @@ func (s *Service) validate(in *LabelKeyInput) error {
 	return v.Err()
 }
 
-func record(ctx context.Context, tx *sql.Tx, now time.Time, ev *events.Recorder, kind events.Kind, action, id, key string, rev int64) error {
+func record(ctx context.Context, tx *store.Tx, now time.Time, ev *events.Recorder, kind events.Kind, action, id, key string, rev int64) error {
 	if err := changes.Record(ctx, tx, now, changes.Change{Kind: changes.KindLabelKey, ID: id, Action: action}); err != nil {
 		return err
 	}
@@ -256,7 +256,7 @@ func (s *Service) Create(ctx context.Context, in LabelKeyInput) (*LabelKey, erro
 		return nil, err
 	}
 	var id string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		id = ids.NewAt(ids.LabelKey, now)
 		pos, err := position(ctx, tx, in.Position)
 		if err != nil {
@@ -293,7 +293,7 @@ func position(ctx context.Context, q store.Execer, p *int) (int, error) {
 // Update replaces a label key's editable fields; the key itself is fixed.
 func (s *Service) Update(ctx context.Context, idOrKey string, rev int64, in LabelKeyInput) (*LabelKey, error) {
 	var id string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.get(ctx, tx, idOrKey)
 		if err != nil {
 			return err
@@ -331,7 +331,7 @@ func (s *Service) Update(ctx context.Context, idOrKey string, rev int64, in Labe
 
 // Delete removes a label key definition. Labels on items are kept.
 func (s *Service) Delete(ctx context.Context, idOrKey string, rev int64) error {
-	return s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	return s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.get(ctx, tx, idOrKey)
 		if err != nil {
 			return err
@@ -351,7 +351,7 @@ func (s *Service) Delete(ctx context.Context, idOrKey string, rev int64) error {
 
 // EnsureKeysTx creates missing label keys (type text, title-cased name)
 // inside an item's transaction.
-func EnsureKeysTx(ctx context.Context, tx *sql.Tx, now time.Time, ev *events.Recorder, keys []string) error {
+func EnsureKeysTx(ctx context.Context, tx *store.Tx, now time.Time, ev *events.Recorder, keys []string) error {
 	for _, key := range keys {
 		var exists int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM label_keys WHERE key = ?`, key).Scan(&exists); err != nil {

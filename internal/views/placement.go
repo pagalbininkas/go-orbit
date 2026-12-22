@@ -2,7 +2,6 @@ package views
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -76,7 +75,7 @@ func sameContent(cur *View, in *ViewInput) bool {
 // folder_id and position may change, and both are saved as the recipient's
 // own preference; the owner's placement is untouched. A view inside a folder
 // shared with the recipient stays where the owner put it.
-func (s *Service) placeShared(ctx context.Context, tx *sql.Tx, now time.Time, uid string, cur *View, rev int64, in ViewInput) error {
+func (s *Service) placeShared(ctx context.Context, tx *store.Tx, now time.Time, uid string, cur *View, rev int64, in ViewInput) error {
 	if in.Slug == "" {
 		in.Slug = cur.Slug
 	}

@@ -78,7 +78,7 @@ func (s *Service) ExchangeOAuthCode(ctx context.Context, client *OAuthClient, in
 	now := s.now()
 	var out *OAuthTokenResponse
 	var fail *OAuthError
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.tx(ctx, func(tx *store.Tx) error {
 		out, fail = nil, nil // the transaction may run again after a busy commit
 		var grantID, clientRef, redirect, challenge, resource string
 		var expires int64
@@ -204,7 +204,7 @@ func (s *Service) RefreshOAuthToken(ctx context.Context, client *OAuthClient, in
 	now := s.now()
 	var out *OAuthTokenResponse
 	var fail *OAuthError
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.tx(ctx, func(tx *store.Tx) error {
 		out, fail = nil, nil // the transaction may run again after a busy commit
 		var tokID, grantID string
 		var expires int64
@@ -289,7 +289,7 @@ func (s *Service) RefreshOAuthToken(ctx context.Context, client *OAuthClient, in
 
 // issueOAuthTokens creates an access and a refresh token for a grant. Neither
 // outlives the grant. scope narrows the access token (nil = the grant's).
-func (s *Service) issueOAuthTokens(ctx context.Context, tx *sql.Tx, g *oauthGrantRow, scope []Permission, now time.Time) (*OAuthTokenResponse, error) {
+func (s *Service) issueOAuthTokens(ctx context.Context, tx *store.Tx, g *oauthGrantRow, scope []Permission, now time.Time) (*OAuthTokenResponse, error) {
 	o := s.oauthOpts()
 	access := OAuthAccessPrefix + randomToken(32)
 	refresh := OAuthRefreshPrefix + randomToken(32)
@@ -395,7 +395,7 @@ func (s *Service) RevokeOAuthToken(ctx context.Context, client *OAuthClient, raw
 		return nil
 	}
 	now := s.now()
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	return s.tx(ctx, func(tx *store.Tx) error {
 		var grantID string
 		err := tx.QueryRowContext(ctx, `SELECT grant_id FROM oauth_tokens WHERE token_hash = ?`, sha256Hex(raw)).Scan(&grantID)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -415,7 +415,7 @@ func (s *Service) RevokeOAuthToken(ctx context.Context, client *OAuthClient, raw
 
 // revokeGrant revokes a grant and every token it holds, with an audit entry.
 // It reports false when the grant was already revoked.
-func (s *Service) revokeGrant(ctx context.Context, tx *sql.Tx, grantID, reason string, now time.Time) (bool, error) {
+func (s *Service) revokeGrant(ctx context.Context, tx *store.Tx, grantID, reason string, now time.Time) (bool, error) {
 	res, err := tx.ExecContext(ctx, `UPDATE oauth_grants SET revoked_at = ?, revoked_reason = ?, revision = revision + 1
 		WHERE id = ? AND revoked_at IS NULL`, ms(now), reason, grantID)
 	if err != nil {
@@ -433,7 +433,7 @@ func (s *Service) revokeGrant(ctx context.Context, tx *sql.Tx, grantID, reason s
 
 // revokeUserOAuthGrants revokes every active grant of a user (admin password
 // reset and disabling an account, D13).
-func (s *Service) revokeUserOAuthGrants(ctx context.Context, tx *sql.Tx, userID string, now time.Time) error {
+func (s *Service) revokeUserOAuthGrants(ctx context.Context, tx *store.Tx, userID string, now time.Time) error {
 	gs, err := store.Query(ctx, tx, func(r store.Scanner) (string, error) {
 		var id string
 		return id, r.Scan(&id)
@@ -509,7 +509,7 @@ func (s *Service) RevokeOAuthGrant(ctx context.Context, id, ownerID string) erro
 	if ownerID != "" {
 		reason = "user"
 	}
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	return s.tx(ctx, func(tx *store.Tx) error {
 		g, err := s.oauthGrant(ctx, tx, id)
 		if err != nil {
 			return err

@@ -2,7 +2,6 @@ package notify
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"time"
@@ -80,7 +79,7 @@ func (s *Service) claim(ctx context.Context, idList []string) ([]Delivery, error
 	now := s.Clock.Now()
 	claimID := ids.NewAt("clm", now)
 	var out []Delivery
-	err := s.DB.Tx(ctx, func(tx *sql.Tx) error {
+	err := s.DB.Tx(ctx, func(tx *store.Tx) error {
 		ms := domain.MS(now)
 		// Notifications about an item in the trash are never sent (restoring
 		// it does not bring them back).

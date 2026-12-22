@@ -32,6 +32,7 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/config"
 	"github.com/aurimasniekis/go-orbit/internal/domain"
 	"github.com/aurimasniekis/go-orbit/internal/platform/netpolicy"
+	"github.com/aurimasniekis/go-orbit/internal/store"
 )
 
 type webhookT struct {
@@ -670,7 +671,7 @@ type recordingNotifier struct {
 	sent []string
 }
 
-func (n *recordingNotifier) Notify(_ context.Context, _ *sql.Tx, userID string, m domain.Notification) error {
+func (n *recordingNotifier) Notify(_ context.Context, _ *store.Tx, userID string, m domain.Notification) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.sent = append(n.sent, userID+"|"+m.Kind+"|"+m.ItemID+"|"+m.Title+"|"+m.Body)

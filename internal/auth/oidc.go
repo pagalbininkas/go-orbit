@@ -127,7 +127,7 @@ func (s *Service) OIDCCallback(ctx context.Context, state, cookieState, code str
 	var nonce, verifier, purpose string
 	var userID, next sql.NullString
 	var exp int64
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.tx(ctx, func(tx *store.Tx) error {
 		if err := tx.QueryRowContext(ctx, `SELECT nonce, verifier, purpose, user_id, next, expires_at FROM oidc_flows WHERE state_hash = ?`, sha256Hex(state)).
 			Scan(&nonce, &verifier, &purpose, &userID, &next, &exp); err != nil {
 			return ErrOIDCState
@@ -179,7 +179,7 @@ func (s *Service) OIDCCallback(ctx context.Context, state, cookieState, code str
 
 func (s *Service) linkIdentity(ctx context.Context, userID, issuer, subject, email string) error {
 	now := s.now()
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	return s.tx(ctx, func(tx *store.Tx) error {
 		var other string
 		err := tx.QueryRowContext(ctx, `SELECT user_id FROM oidc_links WHERE issuer = ? AND subject = ?`, issuer, subject).Scan(&other)
 		switch {
@@ -261,7 +261,7 @@ func (s *Service) ListOIDCLinks(ctx context.Context, userID string) ([]OIDCLink,
 // least one link so they can still sign in.
 func (s *Service) UnlinkOIDC(ctx context.Context, userID, linkID string) error {
 	now := s.now()
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	return s.tx(ctx, func(tx *store.Tx) error {
 		u, err := s.userByID(ctx, tx, userID)
 		if err != nil {
 			return err

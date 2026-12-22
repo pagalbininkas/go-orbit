@@ -374,7 +374,7 @@ func jsonText(v any) string {
 	return string(b)
 }
 
-func record(ctx context.Context, tx *sql.Tx, now time.Time, action, id string) error {
+func record(ctx context.Context, tx *store.Tx, now time.Time, action, id string) error {
 	return changes.Record(ctx, tx, now, changes.Change{Kind: changes.KindPerson, ID: id, Action: action})
 }
 
@@ -418,7 +418,7 @@ func (s *Service) Create(ctx context.Context, in PersonInput) (*PersonWithSecret
 	enabled := in.Enabled == nil || *in.Enabled
 	secret := newSecret()
 	var id string
-	err = s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err = s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		id = ids.NewAt(ids.Person, now)
 		var hdrEnc any
 		if len(headers) > 0 {
@@ -449,7 +449,7 @@ func (s *Service) Create(ctx context.Context, in PersonInput) (*PersonWithSecret
 // Update changes a person (any kind; webhook fields only for personas).
 func (s *Service) Update(ctx context.Context, idOrHandle string, rev int64, in PersonPatch) (*Person, error) {
 	var id string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.get(ctx, tx, idOrHandle)
 		if err != nil {
 			return err
@@ -472,7 +472,7 @@ func (s *Service) Update(ctx context.Context, idOrHandle string, rev int64, in P
 // UpdateOwn changes the caller's own human person.
 func (s *Service) UpdateOwn(ctx context.Context, rev int64, in OwnPersonPatch) (*Person, error) {
 	var id string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.get(ctx, tx, "me")
 		if err != nil {
 			return err
@@ -489,7 +489,7 @@ func (s *Service) UpdateOwn(ctx context.Context, rev int64, in OwnPersonPatch) (
 	return s.Get(ctx, id)
 }
 
-func (s *Service) update(ctx context.Context, tx *sql.Tx, now time.Time, cur *row, in PersonPatch) error {
+func (s *Service) update(ctx context.Context, tx *store.Tx, now time.Time, cur *row, in PersonPatch) error {
 	next := cur.Person
 	var changed []string
 	if in.Handle != nil {
@@ -578,7 +578,7 @@ func (s *Service) update(ctx context.Context, tx *sql.Tx, now time.Time, cur *ro
 // Delete removes a webhook persona and its deliveries. Human persons go with
 // their user.
 func (s *Service) Delete(ctx context.Context, idOrHandle string, rev int64) error {
-	return s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	return s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.get(ctx, tx, idOrHandle)
 		if err != nil {
 			return err
@@ -604,7 +604,7 @@ func (s *Service) Delete(ctx context.Context, idOrHandle string, rev int64) erro
 func (s *Service) RotateSecret(ctx context.Context, idOrHandle string, rev int64) (*PersonWithSecret, error) {
 	secret := newSecret()
 	var id string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.get(ctx, tx, idOrHandle)
 		if err != nil {
 			return err
@@ -642,7 +642,7 @@ func (s *Service) RotateSecret(ctx context.Context, idOrHandle string, rev int64
 }
 
 // DisableTx turns a persona off (the receiver answered 410 Gone).
-func (s *Service) DisableTx(ctx context.Context, tx *sql.Tx, now time.Time, id, reason string) error {
+func (s *Service) DisableTx(ctx context.Context, tx *store.Tx, now time.Time, id, reason string) error {
 	res, err := tx.ExecContext(ctx, `UPDATE people SET webhook_enabled = 0, disabled_reason = ?, updated_at = ?, revision = revision + 1
 		WHERE id = ? AND kind = 'webhook' AND webhook_enabled = 1`, reason, domain.MS(now), id)
 	if err != nil {
@@ -681,7 +681,7 @@ func humanHandle(username string) string {
 }
 
 // CreateHumanTx creates the human person of a new user (auth hook).
-func (s *Service) CreateHumanTx(ctx context.Context, tx *sql.Tx, now time.Time, u auth.User) error {
+func (s *Service) CreateHumanTx(ctx context.Context, tx *store.Tx, now time.Time, u auth.User) error {
 	base := humanHandle(u.Username)
 	handle := base
 	for n := 2; ; n++ {
@@ -712,7 +712,7 @@ func (s *Service) CreateHumanTx(ctx context.Context, tx *sql.Tx, now time.Time, 
 // EnsureHumans creates the missing human persons (users created before
 // people existed, or by another process). It runs at start.
 func (s *Service) EnsureHumans(ctx context.Context) error {
-	return s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	return s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		users, err := store.Query(ctx, tx, func(sc store.Scanner) (auth.User, error) {
 			var u auth.User
 			return u, sc.Scan(&u.ID, &u.Username, &u.DisplayName)

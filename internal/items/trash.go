@@ -55,7 +55,7 @@ func (s *Service) trashRetention() time.Duration {
 // its calendar event is removed and mentioned users lose access, until it
 // is restored. The purge deletes it for good after trash.retention.
 func (s *Service) Delete(ctx context.Context, id string, rev int64) error {
-	return s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	return s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.load(ctx, tx, id)
 		if err != nil {
 			return err
@@ -106,7 +106,7 @@ func (s *Service) loadTrashed(ctx context.Context, q store.Execer, id string) (*
 // passed meanwhile are marked fired without a notification; the calendar
 // event comes back when its calendar is still connected.
 func (s *Service) Restore(ctx context.Context, id string, rev int64) (*Item, error) {
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, memo, err := s.loadTrashed(ctx, tx, id)
 		if err != nil {
 			return err
@@ -144,7 +144,7 @@ func (s *Service) Restore(ctx context.Context, id string, rev int64) (*Item, err
 // DeleteForever deletes one of the caller's own trashed items for good, with
 // its attachments.
 func (s *Service) DeleteForever(ctx context.Context, id string, rev int64) error {
-	return s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	return s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, _, err := s.loadTrashed(ctx, tx, id)
 		if err != nil {
 			return err
@@ -173,7 +173,7 @@ func (s *Service) EmptyTrash(ctx context.Context) (int, error) {
 	if err != nil {
 		return total, err
 	}
-	return total, s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	return total, s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		return domain.Audit(ctx, tx, now, "trash.empty", "user", uid, map[string]any{"count": total})
 	})
 }
@@ -192,7 +192,7 @@ func (s *Service) deleteTrashed(ctx context.Context, action, where string, args 
 	total := 0
 	for {
 		n := 0
-		err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+		err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 			n = 0
 			list, err := store.Query(ctx, tx, func(sc store.Scanner) (Item, error) { return scanItem(sc) },
 				`SELECT `+cols+` FROM items i WHERE i.trashed_at IS NOT NULL AND `+where+` ORDER BY i.trashed_at, i.id LIMIT ?`,
@@ -221,7 +221,7 @@ func (s *Service) deleteTrashed(ctx context.Context, action, where string, args 
 // hardDelete removes an item for good inside tx: its attachments are marked
 // deleted (attachments.purge removes the files), the full-text row and the
 // index rows go with it, its calendar event is removed.
-func (s *Service) hardDelete(ctx context.Context, tx *sql.Tx, now time.Time, cur *Item, action string) error {
+func (s *Service) hardDelete(ctx context.Context, tx *store.Tx, now time.Time, cur *Item, action string) error {
 	id := cur.ID
 	if s.Mentions != nil {
 		if err := s.Mentions.ItemDeleted(ctx, tx, now, id); err != nil {

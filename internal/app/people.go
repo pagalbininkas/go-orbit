@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/domain"
 	"github.com/aurimasniekis/go-orbit/internal/httpapi"
 	"github.com/aurimasniekis/go-orbit/internal/people"
+	"github.com/aurimasniekis/go-orbit/internal/store"
 	"github.com/aurimasniekis/go-orbit/internal/webhooks"
 )
 
@@ -52,7 +52,7 @@ func wirePeople(a *App, s *Services) error {
 // none wired, mentions notify nobody.
 type lazyNotifier struct{ s *Services }
 
-func (n lazyNotifier) Notify(ctx context.Context, tx *sql.Tx, userID string, m domain.Notification) error {
+func (n lazyNotifier) Notify(ctx context.Context, tx *store.Tx, userID string, m domain.Notification) error {
 	if n.s.Deps.Notifier == nil {
 		return nil
 	}

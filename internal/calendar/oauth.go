@@ -18,6 +18,7 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/domain"
 	"github.com/aurimasniekis/go-orbit/internal/platform/ids"
 	"github.com/aurimasniekis/go-orbit/internal/platform/secretbox"
+	"github.com/aurimasniekis/go-orbit/internal/store"
 )
 
 // stateTTL is how long a Google authorisation request may take.
@@ -64,7 +65,7 @@ func (s *Service) GoogleConnectURL(ctx context.Context, accountID string) (strin
 	state := base64.RawURLEncoding.EncodeToString(secretbox.Random(32))
 	verifier := oauth2.GenerateVerifier()
 	h := stateHash(state)
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM calendar_oauth_states WHERE expires_at <= ? OR session_id = ?`, domain.MS(now), p.SessionID); err != nil {
 			return err
 		}
@@ -94,7 +95,7 @@ func (s *Service) GoogleCallback(ctx context.Context, state, code, errParam stri
 	h := stateHash(state)
 	var userID, sessionID, accountID, verifierEnc string
 	var expires int64
-	err := s.Tx(ctx, func(tx *sql.Tx, _ time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, _ time.Time) error {
 		err := tx.QueryRowContext(ctx, `SELECT user_id, session_id, account_id, verifier_enc, expires_at FROM calendar_oauth_states WHERE state_hash = ?`, h).
 			Scan(&userID, &sessionID, &accountID, &verifierEnc, &expires)
 		if err != nil {
@@ -164,7 +165,7 @@ func (s *Service) PruneStates(ctx context.Context) error {
 // existing account of the same Google user, or a new one.
 func (s *Service) saveGoogle(ctx context.Context, userID, accountID, email string, tok *oauth2.Token, cals []Calendar) (string, error) {
 	var id string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		var cur *accountRow
 		var err error
 		switch {

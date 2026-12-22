@@ -173,7 +173,7 @@ func jsonText(v any) string {
 	return string(b)
 }
 
-func recordAccount(ctx context.Context, tx *sql.Tx, now time.Time, action, id, userID string) error {
+func recordAccount(ctx context.Context, tx *store.Tx, now time.Time, action, id, userID string) error {
 	return changes.Record(ctx, tx, now, changes.Change{Kind: KindAccount, ID: id, Action: action, OwnerID: userID})
 }
 
@@ -306,7 +306,7 @@ func (s *Service) CreateCalDAV(ctx context.Context, in CalDAVAccountInput) (*Acc
 		in.DisplayName = hostOf(serverURL)
 	}
 	var id string
-	err = s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err = s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		id = ids.NewAt(ids.CalAccount, now)
 		if _, err := tx.ExecContext(ctx, `INSERT INTO calendar_accounts(id, user_id, provider, display_name, server_url, home_url, username, credentials_enc,
 			default_calendar_id, default_calendar_name, calendars_json, last_checked_at, created_at, updated_at) VALUES (?, ?, 'caldav', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -387,7 +387,7 @@ func (s *Service) Update(ctx context.Context, id string, rev int64, in AccountPa
 			return nil, domain.Invalid("display_name", "must not be empty")
 		}
 	}
-	err = s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err = s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		latest, err := s.get(ctx, tx, id)
 		if err != nil {
 			return err
@@ -429,7 +429,7 @@ func (s *Service) Update(ctx context.Context, id string, rev int64, in AccountPa
 }
 
 // rearm makes an account's queued writes due now (after it was fixed).
-func (s *Service) rearm(ctx context.Context, tx *sql.Tx, now time.Time, accountID string) error {
+func (s *Service) rearm(ctx context.Context, tx *store.Tx, now time.Time, accountID string) error {
 	_, err := tx.ExecContext(ctx, `UPDATE calendar_links SET next_attempt_at = ?, attempts = 0 WHERE account_id = ? AND state IN ('pending', 'deleting')`,
 		domain.MS(now), accountID)
 	return err
@@ -457,7 +457,7 @@ func (s *Service) Delete(ctx context.Context, id string, rev int64) error {
 		}
 		s.tokens.put(id, nil)
 	}
-	return s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	return s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		latest, err := s.get(ctx, tx, id)
 		if err != nil {
 			return err
@@ -490,7 +490,7 @@ func (s *Service) Delete(ctx context.Context, id string, rev int64) error {
 
 // recordItem tells the change feed an item's calendar state changed (the
 // item itself is unchanged; its revision stays).
-func recordItem(ctx context.Context, tx *sql.Tx, now time.Time, itemID string) error {
+func recordItem(ctx context.Context, tx *store.Tx, now time.Time, itemID string) error {
 	var ownerID, vis string
 	err := tx.QueryRowContext(ctx, `SELECT owner_id, visibility FROM items WHERE id = ?`, itemID).Scan(&ownerID, &vis)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -577,7 +577,7 @@ func (s *Service) check(ctx context.Context, r *accountRow) ([]Calendar, error) 
 	}
 	switch {
 	case err == nil:
-		return cals, s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+		return cals, s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 			def, ok := pickCalendar(r.DefaultCalendarID, cals)
 			if !ok {
 				def, _ = pickCalendar("", cals)
@@ -595,7 +595,7 @@ func (s *Service) check(ctx context.Context, r *accountRow) ([]Calendar, error) 
 			return recordAccount(ctx, tx, now, changes.Updated, r.ID, r.userID)
 		})
 	case errorKind(err) == KindAuth:
-		if terr := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error { return s.needsReauth(ctx, tx, now, r.ID, safeMessage(err)) }); terr != nil {
+		if terr := s.Tx(ctx, func(tx *store.Tx, now time.Time) error { return s.needsReauth(ctx, tx, now, r.ID, safeMessage(err)) }); terr != nil {
 			return nil, terr
 		}
 	}
@@ -603,7 +603,7 @@ func (s *Service) check(ctx context.Context, r *accountRow) ([]Calendar, error) 
 }
 
 // needsReauth marks an account as refused by the provider.
-func (s *Service) needsReauth(ctx context.Context, tx *sql.Tx, now time.Time, id, msg string) error {
+func (s *Service) needsReauth(ctx context.Context, tx *store.Tx, now time.Time, id, msg string) error {
 	var userID, status string
 	if err := tx.QueryRowContext(ctx, `SELECT user_id, status FROM calendar_accounts WHERE id = ?`, id).Scan(&userID, &status); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

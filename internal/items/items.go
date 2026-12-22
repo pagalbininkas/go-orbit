@@ -81,8 +81,8 @@ type Service struct {
 // MentionHook reacts to the people an item mentions, inside the item's
 // transaction: it may notify people, grant access and enqueue deliveries.
 type MentionHook interface {
-	ItemSaved(ctx context.Context, tx *sql.Tx, now time.Time, s Saved) error
-	ItemDeleted(ctx context.Context, tx *sql.Tx, now time.Time, itemID string) error
+	ItemSaved(ctx context.Context, tx *store.Tx, now time.Time, s Saved) error
+	ItemDeleted(ctx context.Context, tx *store.Tx, now time.Time, itemID string) error
 }
 
 // Saved describes a created or updated item for a MentionHook.
@@ -110,7 +110,7 @@ func mentionedHandles(f *fields) []string {
 	return out
 }
 
-func (s *Service) mentionsSaved(ctx context.Context, tx *sql.Tx, now time.Time, id, owner string, created bool, f *fields) error {
+func (s *Service) mentionsSaved(ctx context.Context, tx *store.Tx, now time.Time, id, owner string, created bool, f *fields) error {
 	if s.Mentions == nil {
 		return nil
 	}
@@ -118,7 +118,7 @@ func (s *Service) mentionsSaved(ctx context.Context, tx *sql.Tx, now time.Time, 
 }
 
 // saved describes a written item for the hooks.
-func (s *Service) saved(ctx context.Context, tx *sql.Tx, id, owner string, created bool, f *fields) Saved {
+func (s *Service) saved(ctx context.Context, tx *store.Tx, id, owner string, created bool, f *fields) Saved {
 	return Saved{ItemID: id, OwnerID: owner, Created: created, Handles: mentionedHandles(f),
 		Load: func() (*Item, error) {
 			it, err := s.load(ctx, tx, id)
@@ -407,7 +407,7 @@ func placeCols(p *Place) (place, lat, lng any) {
 
 // writeIndexes replaces the label, tag and mention index rows of an item and
 // creates label keys used for the first time.
-func (s *Service) writeIndexes(ctx context.Context, tx *sql.Tx, now time.Time, id string, f *fields) error {
+func (s *Service) writeIndexes(ctx context.Context, tx *store.Tx, now time.Time, id string, f *fields) error {
 	for _, q := range []string{`DELETE FROM item_labels WHERE item_id = ?`, `DELETE FROM item_tags WHERE item_id = ?`, `DELETE FROM item_mentions WHERE item_id = ?`} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {
 			return err
@@ -514,7 +514,7 @@ func (s *Service) Create(ctx context.Context, in CreateItemInput, o CreateOption
 	if idem != nil && principal == "" {
 		idem = nil // the system principal has SourceEventID instead
 	}
-	err = s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err = s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		if idem != nil {
 			found, err := lookupIdempotency(ctx, tx, now, principal, idem)
 			if err != nil || found != "" {
@@ -631,7 +631,7 @@ func idempotencyPrincipal(ctx context.Context) string {
 // lookupIdempotency returns the item created earlier with the key (marking
 // the request replayed), "" when the key is new or expired (an expired row
 // is removed), or a conflict when the key came with a different request.
-func lookupIdempotency(ctx context.Context, tx *sql.Tx, now time.Time, principal string, idem *Idempotency) (string, error) {
+func lookupIdempotency(ctx context.Context, tx *store.Tx, now time.Time, principal string, idem *Idempotency) (string, error) {
 	idem.Replayed = false // the transaction may run again after a busy commit
 	var hash, itemID string
 	var created int64
@@ -817,7 +817,7 @@ func (s *Service) Update(ctx context.Context, id string, rev int64, in PatchItem
 // UpdateWith is Update with a hook that runs inside the transaction after the
 // item is written; its error rolls the change back.
 func (s *Service) UpdateWith(ctx context.Context, id string, rev int64, in PatchItemInput,
-	after func(ctx context.Context, tx *sql.Tx, now time.Time) error) (*Item, error) {
+	after func(ctx context.Context, tx *store.Tx, now time.Time) error) (*Item, error) {
 	return s.update(ctx, id, rev, in, after, "item.update", nil)
 }
 
@@ -834,11 +834,11 @@ func (s *Service) Reopen(ctx context.Context, id string, rev int64) (*Item, erro
 // update applies a patch in one transaction. skip, when it returns true
 // for the current item (after the revision check), leaves it unchanged.
 func (s *Service) update(ctx context.Context, id string, rev int64, in PatchItemInput,
-	after func(ctx context.Context, tx *sql.Tx, now time.Time) error, action string, skip func(cur *Item) bool) (*Item, error) {
+	after func(ctx context.Context, tx *store.Tx, now time.Time) error, action string, skip func(cur *Item) bool) (*Item, error) {
 	if err := reminders.ValidateInputs("reminders", in.Reminders); err != nil {
 		return nil, err
 	}
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.load(ctx, tx, id)
 		if err != nil {
 			return err
@@ -926,7 +926,7 @@ func (s *Service) update(ctx context.Context, id string, rev int64, in PatchItem
 // Triage marks an item triaged (it leaves the Inbox). Triaging a triaged
 // item changes nothing.
 func (s *Service) Triage(ctx context.Context, id string, rev int64) (*Item, error) {
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := s.load(ctx, tx, id)
 		if err != nil {
 			return err

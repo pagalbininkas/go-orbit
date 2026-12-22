@@ -41,7 +41,7 @@ var errNoTimeField = domain.Invalid("start_at", "the item needs a start or due t
 // the event. Promoting it again to the same calendar retries a failed write.
 func (s *Service) Promote(ctx context.Context, itemID string, rev int64, in PromoteInput) (*items.Item, error) {
 	uid, _ := owner(ctx)
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		it, err := s.o.Items.LoadTx(ctx, tx, itemID)
 		if err != nil {
 			return err
@@ -138,14 +138,14 @@ func (s *Service) CanPromote(ctx context.Context, userID, itemID string) bool {
 }
 
 // enqueue queues a write of the item's event.
-func enqueue(ctx context.Context, tx *sql.Tx, now time.Time, itemID, hash string) error {
+func enqueue(ctx context.Context, tx *store.Tx, now time.Time, itemID, hash string) error {
 	_, err := tx.ExecContext(ctx, `UPDATE calendar_links SET state = 'pending', event_hash = ?, error = '', attempts = 0, next_attempt_at = ?,
 		generation = generation + 1, updated_at = ?, revision = revision + 1 WHERE item_id = ?`, hash, domain.MS(now), domain.MS(now), itemID)
 	return err
 }
 
 // queueDelete queues the removal of the item's event.
-func queueDelete(ctx context.Context, tx *sql.Tx, now time.Time, itemID string) error {
+func queueDelete(ctx context.Context, tx *store.Tx, now time.Time, itemID string) error {
 	_, err := tx.ExecContext(ctx, `UPDATE calendar_links SET state = 'deleting', error = '', attempts = 0, next_attempt_at = ?,
 		generation = generation + 1, updated_at = ?, revision = revision + 1 WHERE item_id = ?`, domain.MS(now), domain.MS(now), itemID)
 	return err
@@ -154,7 +154,7 @@ func queueDelete(ctx context.Context, tx *sql.Tx, now time.Time, itemID string) 
 // Unpromote removes an item's event from its calendar (the worker deletes
 // it; the item shows state deleting until then).
 func (s *Service) Unpromote(ctx context.Context, itemID string, rev int64) (*items.Item, error) {
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		it, err := s.o.Items.LoadTx(ctx, tx, itemID)
 		if err != nil {
 			return err
@@ -188,7 +188,7 @@ func (s *Service) Unpromote(ctx context.Context, itemID string, rev int64) (*ite
 // ItemSaved queues an event update when a promoted item changed in a way
 // the event shows. An item that lost its times moves the link to error and
 // leaves the event alone.
-func (s *Service) ItemSaved(ctx context.Context, tx *sql.Tx, now time.Time, sv items.Saved) error {
+func (s *Service) ItemSaved(ctx context.Context, tx *store.Tx, now time.Time, sv items.Saved) error {
 	return s.resync(ctx, tx, now, sv.ItemID, sv.Load)
 }
 
@@ -196,13 +196,13 @@ func (s *Service) ItemSaved(ctx context.Context, tx *sql.Tx, now time.Time, sv i
 // reminders was created, changed or deleted through the reminder operations
 // (the first offset reminder is the event's alarm). It implements
 // reminders.CalendarHook.
-func (s *Service) RemindersChanged(ctx context.Context, tx *sql.Tx, now time.Time, itemID string) error {
+func (s *Service) RemindersChanged(ctx context.Context, tx *store.Tx, now time.Time, itemID string) error {
 	return s.resync(ctx, tx, now, itemID, func() (*items.Item, error) { return s.o.Items.LoadTx(ctx, tx, itemID) })
 }
 
 // resync queues an event write when the event built from the item differs
 // from the one last written.
-func (s *Service) resync(ctx context.Context, tx *sql.Tx, now time.Time, itemID string, load func() (*items.Item, error)) error {
+func (s *Service) resync(ctx context.Context, tx *store.Tx, now time.Time, itemID string, load func() (*items.Item, error)) error {
 	cur, err := loadLink(ctx, tx, itemID)
 	if err != nil || cur == nil || cur.state == StateDeleting {
 		return err
@@ -233,7 +233,7 @@ func (s *Service) resync(ctx context.Context, tx *sql.Tx, now time.Time, itemID 
 
 // ItemDeleted queues the removal of a deleted item's event. The link
 // outlives the item until the worker has deleted the event.
-func (s *Service) ItemDeleted(ctx context.Context, tx *sql.Tx, now time.Time, itemID string) error {
+func (s *Service) ItemDeleted(ctx context.Context, tx *store.Tx, now time.Time, itemID string) error {
 	cur, err := loadLink(ctx, tx, itemID)
 	if err != nil || cur == nil {
 		return err
@@ -252,7 +252,7 @@ type trashMemo struct {
 
 // ItemTrashed queues the removal of a trashed item's event (a trashed item
 // is on no calendar) and returns the memo ItemRestored needs to put it back.
-func (s *Service) ItemTrashed(ctx context.Context, tx *sql.Tx, now time.Time, itemID string) (string, error) {
+func (s *Service) ItemTrashed(ctx context.Context, tx *store.Tx, now time.Time, itemID string) (string, error) {
 	var m trashMemo
 	var state string
 	err := tx.QueryRowContext(ctx, `SELECT account_id, calendar_id, calendar_name, created_by, state FROM calendar_links WHERE item_id = ?`, itemID).
@@ -282,7 +282,7 @@ func parseTrashMemo(memo string) (trashMemo, bool) {
 
 // ItemRestored puts a restored item's event back on the calendar it was on
 // when it was trashed, unless that account is gone.
-func (s *Service) ItemRestored(ctx context.Context, tx *sql.Tx, now time.Time, sv items.Saved, memo string) error {
+func (s *Service) ItemRestored(ctx context.Context, tx *store.Tx, now time.Time, sv items.Saved, memo string) error {
 	m, ok := parseTrashMemo(memo)
 	if !ok {
 		return nil

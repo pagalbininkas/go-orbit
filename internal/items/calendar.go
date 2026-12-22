@@ -2,7 +2,6 @@ package items
 
 import (
 	"context"
-	"database/sql"
 	"reflect"
 	"time"
 
@@ -37,20 +36,20 @@ func (ItemCalendar) Schema(r huma.Registry) *huma.Schema {
 // and ItemDeleted run inside the item's transaction; Links reads the calendar
 // state shown on items.
 type CalendarHook interface {
-	ItemSaved(ctx context.Context, tx *sql.Tx, now time.Time, s Saved) error
-	ItemDeleted(ctx context.Context, tx *sql.Tx, now time.Time, itemID string) error
+	ItemSaved(ctx context.Context, tx *store.Tx, now time.Time, s Saved) error
+	ItemDeleted(ctx context.Context, tx *store.Tx, now time.Time, itemID string) error
 	// ItemTrashed queues the removal of a trashed item's event and returns
 	// what ItemRestored needs to put it back ("" when it was on no
 	// calendar).
-	ItemTrashed(ctx context.Context, tx *sql.Tx, now time.Time, itemID string) (string, error)
+	ItemTrashed(ctx context.Context, tx *store.Tx, now time.Time, itemID string) (string, error)
 	// ItemRestored puts a restored item's event back on the calendar memo
 	// (ItemTrashed's result) names, when that calendar can still take it.
-	ItemRestored(ctx context.Context, tx *sql.Tx, now time.Time, s Saved, memo string) error
+	ItemRestored(ctx context.Context, tx *store.Tx, now time.Time, s Saved, memo string) error
 	Links(ctx context.Context, q store.Execer, itemIDs []string) (map[string]*ItemCalendar, error)
 }
 
 // calendarSaved tells the calendar hook about an updated item.
-func (s *Service) calendarSaved(ctx context.Context, tx *sql.Tx, now time.Time, id, owner string, f *fields) error {
+func (s *Service) calendarSaved(ctx context.Context, tx *store.Tx, now time.Time, id, owner string, f *fields) error {
 	if s.Calendar == nil {
 		return nil
 	}
@@ -59,7 +58,7 @@ func (s *Service) calendarSaved(ctx context.Context, tx *sql.Tx, now time.Time, 
 
 // LoadTx reads a visible item, with its attachments and reminders, inside a
 // transaction (calendar promotion writes in the item's transaction).
-func (s *Service) LoadTx(ctx context.Context, tx *sql.Tx, id string) (*Item, error) {
+func (s *Service) LoadTx(ctx context.Context, tx *store.Tx, id string) (*Item, error) {
 	return s.saved(ctx, tx, id, "", false, &fields{}).Load()
 }
 

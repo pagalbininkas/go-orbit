@@ -19,6 +19,7 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/auth"
 	"github.com/aurimasniekis/go-orbit/internal/domain"
 	"github.com/aurimasniekis/go-orbit/internal/platform/ids"
+	"github.com/aurimasniekis/go-orbit/internal/store"
 )
 
 // UploadLinkTTL is how long an upload link accepts its one request.
@@ -112,7 +113,7 @@ func (s *Service) CreateUploadLink(ctx context.Context, in CreateUploadLink) (*U
 	now := s.Clock.Now()
 	id := ids.NewAt(ids.UploadLink, now)
 	expires := now.Add(UploadLinkTTL)
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		if err := s.itemVisible(ctx, tx, in.ItemID); err != nil {
 			return err
 		}

@@ -75,7 +75,7 @@ func truncateUTF8(b []byte, n int) (string, bool) {
 }
 
 // insert writes a row and its change-feed entry in tx.
-func (l *Log) insert(ctx context.Context, tx *sql.Tx, now time.Time, r logRow) (string, error) {
+func (l *Log) insert(ctx context.Context, tx *store.Tx, now time.Time, r logRow) (string, error) {
 	id := ids.NewAt(ids.PulseEvent, now)
 	payload, truncated := truncateUTF8(r.ev.Data, l.PayloadBytes)
 	var evTime any
@@ -98,7 +98,7 @@ func (l *Log) insert(ctx context.Context, tx *sql.Tx, now time.Time, r logRow) (
 // add writes a row in its own transaction. When the rule already handled the
 // event (a concurrent redelivery), the row is recorded as a duplicate.
 func (l *Log) add(ctx context.Context, r logRow) error {
-	err := l.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := l.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		_, err := l.insert(ctx, tx, now, r)
 		return err
 	})

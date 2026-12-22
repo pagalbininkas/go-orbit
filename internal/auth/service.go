@@ -53,7 +53,7 @@ type Service struct {
 	addr    *ratelimit.Bucket
 	oidc    *oidcClient
 	// userCreated runs inside the transaction that creates a user.
-	userCreated []func(ctx context.Context, tx *sql.Tx, now time.Time, u User) error
+	userCreated []func(ctx context.Context, tx *store.Tx, now time.Time, u User) error
 	// Client metadata document resolutions in flight, and the fetcher used
 	// when the options name none.
 	cimdMu      sync.Mutex
@@ -63,7 +63,7 @@ type Service struct {
 
 // OnUserCreated registers fn to run inside every user-creating transaction
 // (for example to create the user's person). Call it before serving.
-func (s *Service) OnUserCreated(fn func(ctx context.Context, tx *sql.Tx, now time.Time, u User) error) {
+func (s *Service) OnUserCreated(fn func(ctx context.Context, tx *store.Tx, now time.Time, u User) error) {
 	s.userCreated = append(s.userCreated, fn)
 }
 
@@ -170,4 +170,4 @@ func (s *Service) count(kind, outcome string) {
 }
 
 // tx runs fn in a write transaction.
-func (s *Service) tx(ctx context.Context, fn func(*sql.Tx) error) error { return s.db.Tx(ctx, fn) }
+func (s *Service) tx(ctx context.Context, fn func(*store.Tx) error) error { return s.db.Tx(ctx, fn) }

@@ -157,7 +157,7 @@ func targets(ctx context.Context, tx store.Execer, userID, channel string) ([]st
 
 // Notify implements domain.Notifier: it enqueues one row per enabled channel
 // and target of userID in tx. Users with no enabled channel get nothing.
-func (s *Service) Notify(ctx context.Context, tx *sql.Tx, userID string, m domain.Notification) error {
+func (s *Service) Notify(ctx context.Context, tx *store.Tx, userID string, m domain.Notification) error {
 	_, err := s.enqueue(ctx, tx, userID, m, false)
 	return err
 }
@@ -166,7 +166,7 @@ func (s *Service) Notify(ctx context.Context, tx *sql.Tx, userID string, m domai
 // user's channel switches, and delivers it at once (test notifications).
 func (s *Service) SendNow(ctx context.Context, userID string, m domain.Notification) ([]Notification, error) {
 	var idList []string
-	err := s.Tx(ctx, func(tx *sql.Tx, _ time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, _ time.Time) error {
 		var err error
 		idList, err = s.enqueue(ctx, tx, userID, m, true)
 		return err
@@ -177,7 +177,7 @@ func (s *Service) SendNow(ctx context.Context, userID string, m domain.Notificat
 	return s.DeliverIDs(ctx, idList)
 }
 
-func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, userID string, m domain.Notification, ignorePrefs bool) ([]string, error) {
+func (s *Service) enqueue(ctx context.Context, tx *store.Tx, userID string, m domain.Notification, ignorePrefs bool) ([]string, error) {
 	if strings.TrimSpace(m.Title) == "" {
 		return nil, errors.New("notify: empty title")
 	}
@@ -276,7 +276,7 @@ func (s *Service) GetPrefs(ctx context.Context) (*Preferences, error) {
 // PutPrefs replaces the caller's preferences (rev 0 = any).
 func (s *Service) PutPrefs(ctx context.Context, rev int64, in PreferencesInput) (*Preferences, error) {
 	uid, _ := domain.Viewer(ctx)
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		cur, err := loadPrefs(ctx, tx, uid)
 		if err != nil {
 			return err

@@ -180,7 +180,7 @@ func nonNil[T any](s []T) []T {
 // ---------- mention dispatch (items.MentionHook) ----------
 
 // ItemSaved dispatches newly mentioned people of a created or updated item.
-func (s *Service) ItemSaved(ctx context.Context, tx *sql.Tx, now time.Time, sv items.Saved) error {
+func (s *Service) ItemSaved(ctx context.Context, tx *store.Tx, now time.Time, sv items.Saved) error {
 	targets, err := people.ResolveTx(ctx, tx, sv.Handles)
 	if err != nil {
 		return err
@@ -274,7 +274,7 @@ func (s *Service) ItemSaved(ctx context.Context, tx *sql.Tx, now time.Time, sv i
 	return nil
 }
 
-func (s *Service) mentionHuman(ctx context.Context, tx *sql.Tx, now time.Time, sv items.Saved, t people.Target, actorID string,
+func (s *Service) mentionHuman(ctx context.Context, tx *store.Tx, now time.Time, sv items.Saved, t people.Target, actorID string,
 	load func() (*items.Item, error)) error {
 	if _, err := tx.ExecContext(ctx, `INSERT INTO item_people(item_id, person_id, user_id, mentioned_at) VALUES (?, ?, ?, ?)`,
 		sv.ItemID, t.ID, t.UserID, domain.MS(now)); err != nil {
@@ -299,14 +299,14 @@ func (s *Service) mentionHuman(ctx context.Context, tx *sql.Tx, now time.Time, s
 }
 
 // matches evaluates a persona's when filter against the saved item.
-func (s *Service) matches(ctx context.Context, tx *sql.Tx, now time.Time, itemID string, t people.Target) (bool, error) {
+func (s *Service) matches(ctx context.Context, tx *store.Tx, now time.Time, itemID string, t people.Target) (bool, error) {
 	if strings.TrimSpace(t.When) == "" {
 		return true, nil
 	}
 	w, err := query.Compile(t.When, query.Env{Now: now, Loc: s.Loc, UserID: auth.FromContext(ctx).UserID})
 	if err != nil {
 		// Saved filters are validated; one that stopped compiling never fires.
-		s.Log.WarnContext(ctx, "webhooks.when_invalid", "person_id", t.ID, "err", err)
+		tx.AfterCommit(func() { s.Log.WarnContext(ctx, "webhooks.when_invalid", "person_id", t.ID, "err", err) })
 		return false, nil
 	}
 	var n int
@@ -315,7 +315,7 @@ func (s *Service) matches(ctx context.Context, tx *sql.Tx, now time.Time, itemID
 }
 
 // ItemDeleted tells mentioned users' live streams that the item is gone.
-func (s *Service) ItemDeleted(ctx context.Context, tx *sql.Tx, now time.Time, itemID string) error {
+func (s *Service) ItemDeleted(ctx context.Context, tx *store.Tx, now time.Time, itemID string) error {
 	users, err := store.Query(ctx, tx, func(sc store.Scanner) (string, error) {
 		var u string
 		return u, sc.Scan(&u)
@@ -332,7 +332,7 @@ func (s *Service) ItemDeleted(ctx context.Context, tx *sql.Tx, now time.Time, it
 	return nil
 }
 
-func (s *Service) insertDelivery(ctx context.Context, tx *sql.Tx, now time.Time, id, personID, itemID, eventID, body, of string) error {
+func (s *Service) insertDelivery(ctx context.Context, tx *store.Tx, now time.Time, id, personID, itemID, eventID, body, of string) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO webhook_deliveries(id, person_id, item_id, event_id, event_type, body, status, max_attempts,
 		next_attempt_at, redelivery_of, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
 		id, personID, itemID, eventID, EventType, body, s.MaxAttempts, domain.MS(now), of, domain.MS(now), domain.MS(now))
@@ -530,7 +530,7 @@ func flat(h http.Header) map[string]string {
 // Redeliver queues a new delivery with the same body (and event id).
 func (s *Service) Redeliver(ctx context.Context, id string) (*DeliveryDetail, error) {
 	var newID string
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		var personID, itemID, eventID, body string
 		var enabled bool
 		err := tx.QueryRowContext(ctx, `SELECT d.person_id, d.item_id, d.event_id, d.body, p.webhook_enabled FROM webhook_deliveries d
@@ -606,7 +606,7 @@ func (s *Service) Test(ctx context.Context, idOrHandle, itemID string) (*Webhook
 	dlv := ids.NewAt(ids.Delivery, now)
 	r := s.post(ctx, dest, dlv, EventType, body)
 	out := &WebhookTest{OK: r.ok(), StatusCode: r.Status, LatencyMS: r.Latency.Milliseconds(), Error: r.Err, ResponseBody: r.Body, DeliveryID: dlv}
-	err = s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err = s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		return domain.Audit(ctx, tx, now, "person.test", "person", dest.PersonID, map[string]any{"ok": out.OK, "status": r.Status, "error": r.Err})
 	})
 	return out, err

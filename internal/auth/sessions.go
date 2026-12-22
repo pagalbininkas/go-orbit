@@ -138,7 +138,7 @@ func (s *Service) createSession(ctx context.Context, u *userRow, method string, 
 	if secondFactorOK {
 		sfa = 1
 	}
-	err := s.tx(ctx, func(tx *sql.Tx) error {
+	err := s.tx(ctx, func(tx *store.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO sessions(id, token_hash, user_id, method, second_factor_ok, csrf_token, created_at, auth_at,
 			last_seen_at, absolute_expires, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, sha256Hex(tok), u.ID, method, sfa, csrf, ms(now), ms(now), ms(now), ms(now.Add(s.o.AbsoluteTimeout)), m.IP, m.UserAgent); err != nil {
@@ -217,7 +217,7 @@ func (s *Service) VerifySecondFactor(ctx context.Context, sessionID, userID, cod
 		return err
 	}
 	now := s.now()
-	err = s.tx(ctx, func(tx *sql.Tx) error {
+	err = s.tx(ctx, func(tx *store.Tx) error {
 		method, err := s.checkCode(ctx, tx, u, code, now)
 		if err != nil {
 			return err
@@ -265,7 +265,7 @@ func (s *Service) Reauthenticate(ctx context.Context, sessionID, userID, passwor
 		s.auditDirect(ctx, audit.Entry{Action: "auth.reauth", Outcome: audit.Failed, TargetKind: "user", TargetID: userID})
 		return ErrInvalidCredentials
 	}
-	err = s.tx(ctx, func(tx *sql.Tx) error {
+	err = s.tx(ctx, func(tx *store.Tx) error {
 		if step >= 0 {
 			if err := useTOTPStep(ctx, tx, userID, step); err != nil {
 				return err
@@ -290,7 +290,7 @@ func (s *Service) Reauthenticate(ctx context.Context, sessionID, userID, passwor
 // SignOut ends one session.
 func (s *Service) SignOut(ctx context.Context, sessionID string) error {
 	now := s.now()
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	return s.tx(ctx, func(tx *store.Tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`, ms(now), sessionID); err != nil {
 			return err
 		}
@@ -327,7 +327,7 @@ func (s *Service) ListSessions(ctx context.Context, userID, currentID string) ([
 // session's next request.
 func (s *Service) RevokeSession(ctx context.Context, userID, sessionID string) error {
 	now := s.now()
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	return s.tx(ctx, func(tx *store.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE sessions SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL`, ms(now), sessionID, userID)
 		if err != nil {
 			return err
@@ -339,7 +339,7 @@ func (s *Service) RevokeSession(ctx context.Context, userID, sessionID string) e
 	})
 }
 
-func (s *Service) revokeUserSessions(ctx context.Context, tx *sql.Tx, userID, exceptID string, now time.Time) error {
+func (s *Service) revokeUserSessions(ctx context.Context, tx *store.Tx, userID, exceptID string, now time.Time) error {
 	_, err := tx.ExecContext(ctx, `UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND id != ? AND revoked_at IS NULL`, ms(now), userID, exceptID)
 	return err
 }

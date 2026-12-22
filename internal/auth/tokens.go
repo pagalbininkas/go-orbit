@@ -134,7 +134,7 @@ func (s *Service) CreateToken(ctx context.Context, in CreateTokenInput) (string,
 	if in.Root {
 		root = 1
 	}
-	err = s.tx(ctx, func(tx *sql.Tx) error {
+	err = s.tx(ctx, func(tx *store.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO api_tokens(id, name, owner_id, prefix, last4, token_hash, grants, root, expires_at, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.ID, t.Name, owner, prefix, t.Last4, sha256Hex(raw), string(gj), root, exp, ms(now)); err != nil {
 			return err
@@ -190,7 +190,7 @@ func (s *Service) GetToken(ctx context.Context, id string) (*Token, error) {
 // to the caller's own tokens ("" allows any).
 func (s *Service) RevokeToken(ctx context.Context, id, ownerID string) error {
 	now := s.now()
-	return s.tx(ctx, func(tx *sql.Tx) error {
+	return s.tx(ctx, func(tx *store.Tx) error {
 		q := `UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`
 		args := []any{ms(now), id}
 		if ownerID != "" {

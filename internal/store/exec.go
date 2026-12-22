@@ -5,7 +5,7 @@ import (
 	"database/sql"
 )
 
-// Execer is satisfied by *sql.DB and *sql.Tx.
+// Execer is satisfied by *sql.DB and *Tx.
 type Execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)

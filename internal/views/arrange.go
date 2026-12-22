@@ -12,6 +12,7 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/changes"
 	"github.com/aurimasniekis/go-orbit/internal/domain"
 	"github.com/aurimasniekis/go-orbit/internal/platform/ids"
+	"github.com/aurimasniekis/go-orbit/internal/store"
 )
 
 // MaxArrange bounds the folders and the views one arrange call lists.
@@ -82,7 +83,7 @@ func (s *Service) Arrange(ctx context.Context, a Arrangement) (*Arranged, error)
 	if len(a.Folders)+len(a.Views) == 0 || len(a.Folders) > MaxArrange || len(a.Views) > MaxArrange {
 		return nil, domain.Invalid("views", "list 1-%d folders and 1-%d views", MaxArrange, MaxArrange)
 	}
-	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+	err := s.Tx(ctx, func(tx *store.Tx, now time.Time) error {
 		if err := s.checkViewFolder(ctx, tx, uid, a.FolderID); err != nil {
 			return err
 		}
@@ -128,7 +129,7 @@ func isNotFound(err error) bool {
 
 func field(name string, i int) string { return name + "[" + strconv.Itoa(i) + "]" }
 
-func (s *Service) arrangeFolders(ctx context.Context, tx *sql.Tx, now time.Time, uid string, a Arrangement) ([]string, error) {
+func (s *Service) arrangeFolders(ctx context.Context, tx *store.Tx, now time.Time, uid string, a Arrangement) ([]string, error) {
 	seen := map[string]bool{}
 	moved := []string{}
 	for i, ref := range a.Folders {
@@ -189,7 +190,7 @@ func (s *Service) arrangeFolders(ctx context.Context, tx *sql.Tx, now time.Time,
 // folder of parent for uid only. It must be one of uid's share roots;
 // folders inside a share keep the owner's place. It reports whether the
 // placement changed.
-func (s *Service) arrangeShareRoot(ctx context.Context, tx *sql.Tx, now time.Time, uid, id, parent string, i int) (bool, error) {
+func (s *Service) arrangeShareRoot(ctx context.Context, tx *store.Tx, now time.Time, uid, id, parent string, i int) (bool, error) {
 	root, err := isShareRoot(ctx, tx, uid, id)
 	if err != nil {
 		return false, err
@@ -216,7 +217,7 @@ func (s *Service) arrangeShareRoot(ctx context.Context, tx *sql.Tx, now time.Tim
 	return true, changes.Record(ctx, tx, now, changes.Change{Kind: changes.KindViewFolder, ID: id, Action: changes.Updated, OwnerID: uid})
 }
 
-func (s *Service) arrangeViews(ctx context.Context, tx *sql.Tx, now time.Time, uid string, a Arrangement) ([]string, error) {
+func (s *Service) arrangeViews(ctx context.Context, tx *store.Tx, now time.Time, uid string, a Arrangement) ([]string, error) {
 	seen := map[string]bool{}
 	moved := []string{}
 	for i, ref := range a.Views {
@@ -338,7 +339,7 @@ func (s *Service) ListIn(ctx context.Context, folder string) ([]View, error) {
 // or shared in) that sit in the target folder but were not listed the positions n+1.. after the listed
 // ones, keeping their current order, and writes only the rows whose position
 // changes. It returns the ids it changed.
-func (s *Service) renumberUnlisted(ctx context.Context, tx *sql.Tx, now time.Time, uid string, a Arrangement) (folders, views []string, err error) {
+func (s *Service) renumberUnlisted(ctx context.Context, tx *store.Tx, now time.Time, uid string, a Arrangement) (folders, views []string, err error) {
 	folders, views = []string{}, []string{}
 	listedF, listedV := map[string]bool{}, map[string]bool{}
 	for _, id := range a.Folders {

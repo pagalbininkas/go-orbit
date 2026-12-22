@@ -142,7 +142,7 @@ func consentPrincipal(ctx context.Context) (*Principal, error) {
 
 // bindOAuthRequest checks a request is pending and binds it to the calling
 // user on first view; a request bound to someone else is not found.
-func (s *Service) bindOAuthRequest(ctx context.Context, tx *sql.Tx, idHash, userID string, now time.Time) (*oauthRequestRow, error) {
+func (s *Service) bindOAuthRequest(ctx context.Context, tx *store.Tx, idHash, userID string, now time.Time) (*oauthRequestRow, error) {
 	r, err := s.loadOAuthRequest(ctx, tx, idHash)
 	if err != nil {
 		return nil, err
@@ -180,7 +180,7 @@ func (s *Service) GetOAuthRequest(ctx context.Context, id string) (*OAuthRequest
 	now := s.now()
 	var r *oauthRequestRow
 	var remembered, declined sql.NullString
-	if err := s.tx(ctx, func(tx *sql.Tx) error {
+	if err := s.tx(ctx, func(tx *store.Tx) error {
 		remembered, declined = sql.NullString{}, sql.NullString{} // the transaction may run again after a busy commit
 		var err error
 		if r, err = s.bindOAuthRequest(ctx, tx, sha256Hex(id), p.UserID, now); err != nil {
@@ -252,7 +252,7 @@ func (s *Service) ApproveOAuthRequest(ctx context.Context, id string, scopes []P
 	o := s.oauthOpts()
 	code := randomToken(32)
 	d := &OAuthDecision{Code: code, GrantID: ids.NewAt(ids.OAuthGrant, now)}
-	err = s.tx(ctx, func(tx *sql.Tx) error {
+	err = s.tx(ctx, func(tx *store.Tx) error {
 		idHash := sha256Hex(id)
 		r, err := s.bindOAuthRequest(ctx, tx, idHash, p.UserID, now)
 		if err != nil {
@@ -346,7 +346,7 @@ func (s *Service) DenyOAuthRequest(ctx context.Context, id string) (*OAuthDecisi
 	}
 	now := s.now()
 	d := &OAuthDecision{}
-	err = s.tx(ctx, func(tx *sql.Tx) error {
+	err = s.tx(ctx, func(tx *store.Tx) error {
 		idHash := sha256Hex(id)
 		r, err := s.bindOAuthRequest(ctx, tx, idHash, p.UserID, now)
 		if err != nil {

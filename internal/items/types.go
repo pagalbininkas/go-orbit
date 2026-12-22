@@ -2,7 +2,6 @@ package items
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"reflect"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/attachments"
 	"github.com/aurimasniekis/go-orbit/internal/links"
 	"github.com/aurimasniekis/go-orbit/internal/reminders"
+	"github.com/aurimasniekis/go-orbit/internal/store"
 )
 
 // Place is where an item happens.
@@ -137,7 +137,7 @@ type CreateOptions struct {
 	// written, or with existed=true when SourceEventID was already used. An
 	// error rolls the whole creation back (Pulse records its event log row
 	// atomically with the item this way).
-	AfterWrite func(ctx context.Context, tx *sql.Tx, now time.Time, itemID string, existed bool) error
+	AfterWrite func(ctx context.Context, tx *store.Tx, now time.Time, itemID string, existed bool) error
 	// Idempotency makes a user's or token's create replayable (the
 	// Idempotency-Key header); nil for other callers.
 	Idempotency *Idempotency
