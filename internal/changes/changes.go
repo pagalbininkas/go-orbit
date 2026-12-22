@@ -105,18 +105,26 @@ func (v Viewer) Allowed(ctx context.Context, q store.Execer, c changefeed.Change
 	return mentioned, err
 }
 
-// Prune deletes changes older than the cutoff. The newest change always stays:
-// an empty feed has no position, so a client could not tell what it missed.
+// Prune deletes changes older than the cutoff, up to the newest of them by
+// sequence. A change stamped in the future (a clock that was set ahead) is
+// older in sequence than the ones after it, so it does not keep them. The
+// newest change always stays: an empty feed has no position, so a client
+// could not tell what it missed.
 func Prune(ctx context.Context, q store.Execer, before time.Time) error {
-	var keep int64
-	err := q.QueryRowContext(ctx, `SELECT seq FROM changes WHERE at >= ? ORDER BY seq LIMIT 1`, before.UnixMilli()).Scan(&keep)
+	var last int64
+	err := q.QueryRowContext(ctx, `SELECT seq FROM changes WHERE at < ? ORDER BY seq DESC LIMIT 1`, before.UnixMilli()).Scan(&last)
 	if errors.Is(err, sql.ErrNoRows) {
-		keep, err = changefeed.Latest(ctx, q)
+		return nil // nothing is older than the cutoff
 	}
 	if err != nil {
 		return err
 	}
-	_, err = changefeed.Prune(ctx, q, keep)
+	newest, err := changefeed.Latest(ctx, q)
+	if err != nil {
+		return err
+	}
+	// changefeed.Prune deletes below its argument.
+	_, err = changefeed.Prune(ctx, q, min(last+1, newest))
 	return err
 }
 
