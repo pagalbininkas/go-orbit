@@ -34,6 +34,8 @@ recovery codes keep working.
   stays blocked too.
 - Special-purpose ranges inside `2000::/3` (`3fff::/20`, `2001:2::/48`, ORCHID `2001:10::/28` and `2001:20::/28`) and
   `192.88.99.0/24` are refused by default.
+- Local-use NAT64 addresses (`64:ff9b:1::/48`) are read in every RFC 6052 layout and open only when
+  `allowed_cidrs` IPv4 ranges hold every reading; a listed IPv6 range such as `::/0` no longer opens them.
 
 ## 0.4.1 - 2026-12-20
 

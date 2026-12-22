@@ -73,13 +73,15 @@ func (p Policy) rules() gox.Policy {
 	return g
 }
 
-// IPv6 ranges that carry an IPv4 address the packet may reach.
+// IPv6 ranges that carry an IPv4 address the packet may reach. Local-use NAT64
+// (64:ff9b:1::/48) is not one of them: it does not say where its IPv4 address
+// is, and go-x already reads it in every RFC 6052 layout and opens it only when
+// PrivatePrefixes holds every candidate, whatever IPv6 range is listed.
 var (
-	nat64      = netip.MustParsePrefix("64:ff9b::/96")
-	nat64Local = netip.MustParsePrefix("64:ff9b:1::/48")
-	sixToFour  = netip.MustParsePrefix("2002::/16")
-	v4Compat   = netip.MustParsePrefix("::/96")
-	teredo     = netip.MustParsePrefix("2001::/32")
+	nat64     = netip.MustParsePrefix("64:ff9b::/96")
+	sixToFour = netip.MustParsePrefix("2002::/16")
+	v4Compat  = netip.MustParsePrefix("::/96")
+	teredo    = netip.MustParsePrefix("2001::/32")
 )
 
 // embeddedV4 returns the IPv4 address carried by ip, when ip has one of those
@@ -87,7 +89,7 @@ var (
 func embeddedV4(ip netip.Addr) (netip.Addr, bool) {
 	b := ip.As16()
 	switch {
-	case nat64.Contains(ip), nat64Local.Contains(ip),
+	case nat64.Contains(ip),
 		v4Compat.Contains(ip) && !ip.IsLoopback() && !ip.IsUnspecified():
 		return netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]}), true
 	case sixToFour.Contains(ip):
