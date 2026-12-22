@@ -216,7 +216,7 @@ func TestPrivateCIDRsNeverUnblockMetadata(t *testing.T) {
 		}
 	}
 	for _, s := range []string{"169.254.169.254", "fd00:ec2::254", "fe80::1", "100.100.100.200", "168.63.129.16", "64:ff9b::a9fe:a9fe",
-		"::ffff:169.254.169.254", "2002:a9fe:a9fe::", "2001:0:4136:e378:8000:63bf:5601:5601", "224.0.0.1", "0.0.0.0", "::"} {
+		"::ffff:169.254.169.254", "2002:a9fe:a9fe::", "fd20:ce::254", "fd00:42::42", "fd00:c1::a9fe:a9fe", "2001:0:4136:e378:8000:63bf:5601:5601", "224.0.0.1", "0.0.0.0", "::"} {
 		if err := p.CheckAddr(netip.MustParseAddr(s)); !errors.Is(err, netpolicy.ErrBlockedAddress) {
 			t.Errorf("metadata %s reachable through PrivateCIDRs", s)
 		}
@@ -311,5 +311,49 @@ func TestZonedAddressesBlocked(t *testing.T) {
 	p := netpolicy.Policy{AllowHTTP: true}
 	if _, err := p.Fetch(t.Context(), p.Client(time.Second), "http://[fe80::1%25lo0]:80/", 1024); !errors.Is(err, netpolicy.ErrBlockedAddress) {
 		t.Fatalf("zoned fetch: %v", err)
+	}
+}
+
+// TestMappedIPv4IsJudgedAsIPv4: ::ffff:10.0.0.1 is the IPv4 address 10.0.0.1, so
+// a listed ::/0 does not open it; only a range that holds 10.0.0.1 does.
+func TestMappedIPv4IsJudgedAsIPv4(t *testing.T) {
+	mapped := netip.MustParseAddr("::ffff:10.0.0.1")
+	for _, tc := range []struct {
+		name  string
+		cidrs []string
+		allow bool
+	}{
+		{"nothing listed", nil, false},
+		{"::/0 listed", []string{"::/0"}, false},
+		{"10.0.0.0/8 listed", []string{"10.0.0.0/8"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := loopback(tc.cidrs...).CheckAddr(mapped); (err == nil) != tc.allow {
+				t.Errorf("CheckAddr(%s) = %v, allowed want %v", mapped, err, tc.allow)
+			}
+		})
+	}
+}
+
+// TestLocalUseNAT64: 64:ff9b:1::/48 has no fixed IPv4 position, so it is refused
+// by default; with ::/0 listed the address below is allowed.
+func TestLocalUseNAT64(t *testing.T) {
+	ip := netip.MustParseAddr("64:ff9b:1:a00:0:100:808:808")
+	if err := (netpolicy.Policy{}).CheckAddr(ip); !errors.Is(err, netpolicy.ErrBlockedAddress) {
+		t.Errorf("refused by default: want ErrBlockedAddress, got %v", err)
+	}
+	if err := loopback("::/0").CheckAddr(ip); err != nil {
+		t.Errorf("::/0 listed: %v", err)
+	}
+}
+
+// TestSpecialRangesRefusedByDefault: special-purpose ranges inside 2000::/3 and
+// 192.88.99.0/24 are refused unless a listed range holds them.
+func TestSpecialRangesRefusedByDefault(t *testing.T) {
+	var p netpolicy.Policy
+	for _, s := range []string{"3fff::1", "3fff:fff::1", "2001:2::1", "192.88.99.1"} {
+		if err := p.CheckAddr(netip.MustParseAddr(s)); !errors.Is(err, netpolicy.ErrBlockedAddress) {
+			t.Errorf("%s allowed by default: %v", s, err)
+		}
 	}
 }

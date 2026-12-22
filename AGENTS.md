@@ -45,7 +45,7 @@ the visual system in `docs/design/DESIGN.md`.
 
 ## Conventions
 - Shared building blocks come from `github.com/aurimasniekis/go-x` modules, tagged versions only (no `replace`, no
-  pseudo-versions): clock, ulid, backoff, ratelimit, spa, cli, auth/password, auth/otp, logger, redact, netpolicy,
+  pseudo-versions): clock, ulid, backoff, ratelimit, spa, cli, auth/password, auth/otp, logger, netpolicy, redact,
   sqlitedb, sqlmigrate, jobs.
 - Go 1.27, stdlib first; tests with stdlib `testing`, table-driven `t.Run`, `httptest`, fake clock,
   `apptest.Start`. No testify, cobra, ORM or sqlc.

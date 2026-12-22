@@ -238,11 +238,14 @@ calendar:
 
 - A listed range allows private, loopback and carrier-grade NAT addresses inside it, and documentation and other
   special-purpose ranges that are not publicly routable.
-- **IPv6 forms of a private, loopback or carrier-grade NAT IPv4 address** (NAT64 `64:ff9b::/96` and
-  `64:ff9b:1::/48`, 6to4 `2002::/16`, IPv4-compatible `::/96`, Teredo `2001::/32`) are allowed only when the IPv4
-  address they carry is in a listed range. Listing the IPv6 range, or `::/0`, does not open them.
+- **IPv6 forms of a private, loopback or carrier-grade NAT IPv4 address** (NAT64 `64:ff9b::/96`, 6to4 `2002::/16`,
+  IPv4-compatible `::/96`, Teredo `2001::/32`, and for `64:ff9b:1::/48`, the address in the last 32 bits) are allowed
+  only when the IPv4 address they carry is in a listed range. Listing the IPv6 range, or `::/0`, does not open them.
 - Teredo and IPv6 addresses outside `2000::/3` are refused unless listed; NAT64 (`64:ff9b::/96`) of a public IPv4
-  address is allowed.
+  address is allowed. Local-use NAT64 (`64:ff9b:1::/48`) is judged by its last 32 bits (the `/96` layout). When they
+  hold a public IPv4 address, it is refused unless a listed IPv6 range contains it (`64:ff9b:1::/48` or `::/0`). Orbit
+  does not recognise a private IPv4 address in the `/48`, `/56` or `/64` layout, so listing such a range can open it:
+  `64:ff9b:1:a00:0:100:808:808` carries `10.0.0.1`.
 - A listed range never opens multicast, `0.0.0.0/8`, `240.0.0.0/4` or unspecified addresses.
 - **Link-local and cloud metadata addresses stay blocked even when a listed range contains them**:
   `169.254.0.0/16`, `fe80::/10` and the metadata addresses of the large clouds.

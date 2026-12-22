@@ -34,6 +34,11 @@ to 0.4 or older after that is not supported: restore a backup made before the up
   IPv4 address.
 - Webhook delivery errors give one generic reason for a blocked address.
 - Responses to requests to user-supplied addresses may have at most 64 KiB of headers.
+- More cloud metadata addresses (`fd20:ce::254`, `fd00:42::42`, `fd00:c1::a9fe:a9fe`) stay blocked even when a listed
+  range contains them. The AWS IPv6 metadata block grew from `fd00:ec2::254` to `fd00:ec2::/32`, and that whole block
+  stays blocked too.
+- Special-purpose ranges inside `2000::/3` (`3fff::/20`, `2001:2::/48`, ORCHID `2001:10::/28` and `2001:20::/28`) and
+  `192.88.99.0/24` are refused by default.
 - Applied migrations are recorded with a checksum; a migration file that changed after it was applied is refused at
   start. The old table is kept as `schema_migrations_v0`.
 - `database.path` may not contain `?` or start with `:` or `file:`.
