@@ -12,14 +12,15 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/store"
 	"github.com/aurimasniekis/go-orbit/migrations"
 	"github.com/aurimasniekis/go-x/clock"
+	"github.com/aurimasniekis/go-x/sqlitedb"
 )
 
 const testPassword = "correct horse battery"
 
-func newTestService(t *testing.T) (*Service, *clock.Fake, context.Context, *User) {
+func newTestService(t *testing.T, opts ...sqlitedb.Option) (*Service, *clock.Fake, context.Context, *User) {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.Open(ctx, store.Options{Path: t.TempDir() + "/orbit.db", Migrations: migrations.Main()})
+	db, err := store.Open(ctx, store.Options{Path: t.TempDir() + "/orbit.db", Migrations: migrations.Main(), SQLite: opts})
 	if err != nil {
 		t.Fatal(err)
 	}

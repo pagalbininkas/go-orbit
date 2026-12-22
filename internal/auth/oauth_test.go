@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/aurimasniekis/go-x/clock"
+	"github.com/aurimasniekis/go-x/sqlitedb"
 )
 
 const (
@@ -29,9 +30,9 @@ type oauthEnv struct {
 
 const testBrowser = "browser-nonce-0123456789"
 
-func newOAuthEnv(t *testing.T) *oauthEnv {
+func newOAuthEnv(t *testing.T, opts ...sqlitedb.Option) *oauthEnv {
 	t.Helper()
-	s, clk, sys, u := newTestService(t)
+	s, clk, sys, u := newTestService(t, opts...)
 	s.o.PublicURL = "https://orbit.example.com"
 	s.o.OAuth = &OAuthOptions{Resource: testResource, Scopes: []Permission{PermItemsRead, PermItemsWrite, PermSettingsRead, PermAutomate},
 		AccessTTL: time.Hour, RefreshTTL: 30 * 24 * time.Hour, GrantMaxAge: 90 * 24 * time.Hour, UnusedClientTTL: 24 * time.Hour}

@@ -31,6 +31,7 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/webui"
 	"github.com/aurimasniekis/go-orbit/migrations"
 	"github.com/aurimasniekis/go-x/clock"
+	"github.com/aurimasniekis/go-x/sqlitedb"
 )
 
 // Options configure New.
@@ -49,6 +50,8 @@ type Options struct {
 	// OAuthMetadataRootCAs replaces the system roots for OAuth client
 	// metadata document fetches (tests serve documents over httptest TLS).
 	OAuthMetadataRootCAs *x509.CertPool
+	// SQLite adds options for the database handle (tests inject busy commits).
+	SQLite []sqlitedb.Option
 }
 
 // App holds the running application.
@@ -99,7 +102,7 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	}
 	db, err := store.Open(ctx, store.Options{
 		Path: cfg.Database.Path, Migrations: migrations.Main(),
-		BackupBeforeMigrate: cfg.Database.BackupBeforeMigrate, Log: o.Log,
+		BackupBeforeMigrate: cfg.Database.BackupBeforeMigrate, Log: o.Log, SQLite: o.SQLite,
 	})
 	if err != nil {
 		return nil, err

@@ -111,6 +111,7 @@ type envelopeT struct {
 type receiver struct {
 	*httptest.Server
 	status atomic.Int32
+	during func() // when set, runs while a request is being answered
 	mu     sync.Mutex
 	reqs   []received
 }
@@ -128,6 +129,9 @@ func newReceiver(t *testing.T) *receiver {
 		r.mu.Lock()
 		r.reqs = append(r.reqs, received{Header: req.Header.Clone(), Body: b})
 		r.mu.Unlock()
+		if r.during != nil {
+			r.during()
+		}
 		w.WriteHeader(int(r.status.Load()))
 		_, _ = w.Write([]byte(`{"seen":true}`))
 	}))
@@ -161,12 +165,12 @@ func (l *lockedBuffer) String() string {
 
 // webhookEnv starts an instance whose webhooks may reach loopback receivers,
 // with 3 attempts per delivery and logs captured.
-func webhookEnv(t *testing.T) (*apptest.Env, *lockedBuffer) {
+func webhookEnv(t *testing.T, opts ...apptest.Option) (*apptest.Env, *lockedBuffer) {
 	logs := &lockedBuffer{}
-	e := start(t, apptest.WithOptions(func(o *app.Options) {
+	e := start(t, append(opts, apptest.WithOptions(func(o *app.Options) {
 		o.FetchPolicy = netpolicy.Policy{PrivateCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
 		o.Log = slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	}), apptest.WithConfig(func(c *config.Config) { c.Webhooks.MaxAttempts = 3 }))
+	}), apptest.WithConfig(func(c *config.Config) { c.Webhooks.MaxAttempts = 3 }))...)
 	return e, logs
 }
 

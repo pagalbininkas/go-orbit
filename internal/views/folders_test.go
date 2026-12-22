@@ -17,6 +17,7 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/store"
 	"github.com/aurimasniekis/go-orbit/migrations"
 	"github.com/aurimasniekis/go-x/clock"
+	"github.com/aurimasniekis/go-x/sqlitedb"
 )
 
 type folderEnv struct {
@@ -26,10 +27,10 @@ type folderEnv struct {
 	sys      context.Context
 }
 
-func newFolderEnv(t *testing.T) *folderEnv {
+func newFolderEnv(t *testing.T, opts ...sqlitedb.Option) *folderEnv {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.Open(ctx, store.Options{Path: t.TempDir() + "/orbit.db", Migrations: migrations.Main()})
+	db, err := store.Open(ctx, store.Options{Path: t.TempDir() + "/orbit.db", Migrations: migrations.Main(), SQLite: opts})
 	if err != nil {
 		t.Fatal(err)
 	}

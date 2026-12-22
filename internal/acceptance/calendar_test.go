@@ -58,9 +58,9 @@ type calAccountT struct {
 
 // calendarEnv starts an instance whose calendar clients may reach loopback
 // fakes, with logs captured.
-func calendarEnv(t *testing.T, cfg func(*config.Config)) (*apptest.Env, *lockedBuffer) {
+func calendarEnv(t *testing.T, cfg func(*config.Config), opts ...apptest.Option) (*apptest.Env, *lockedBuffer) {
 	logs := &lockedBuffer{}
-	e := start(t, apptest.WithOptions(func(o *app.Options) {
+	e := start(t, append(opts, apptest.WithOptions(func(o *app.Options) {
 		o.FetchPolicy = netpolicy.Policy{PrivateCIDRs: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}
 		o.Log = slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	}), apptest.WithConfig(func(c *config.Config) {
@@ -68,7 +68,7 @@ func calendarEnv(t *testing.T, cfg func(*config.Config)) (*apptest.Env, *lockedB
 		if cfg != nil {
 			cfg(c)
 		}
-	}))
+	}))...)
 	e.App.Svc.Calendar.Rand = func() float64 { return 0.5 }
 	return e, logs
 }

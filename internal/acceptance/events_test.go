@@ -43,11 +43,11 @@ func (s *recordingSink) Publish(_ context.Context, subject, typ string, data jso
 	return false, nil
 }
 
-func pulseEnv(t *testing.T, sink events.Sink) *apptest.Env {
-	e := start(t, apptest.WithConfig(func(c *config.Config) {
+func pulseEnv(t *testing.T, sink events.Sink, opts ...apptest.Option) *apptest.Env {
+	e := start(t, append(opts, apptest.WithConfig(func(c *config.Config) {
 		c.Events.Pulse = config.Pulse{Enabled: true, URL: "tls://pulse.invalid:4222", CredsFile: "/nonexistent.creds", Source: "orbit-test",
 			PollInterval: time.Hour, MaxAttempts: 3, Retention: time.Hour}
-	}))
+	}))...)
 	e.App.PulseSink = sink
 	return e
 }
