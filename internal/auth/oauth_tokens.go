@@ -79,6 +79,7 @@ func (s *Service) ExchangeOAuthCode(ctx context.Context, client *OAuthClient, in
 	var out *OAuthTokenResponse
 	var fail *OAuthError
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		out, fail = nil, nil // the transaction may run again after a busy commit
 		var grantID, clientRef, redirect, challenge, resource string
 		var expires int64
 		var used sql.NullInt64
@@ -204,6 +205,7 @@ func (s *Service) RefreshOAuthToken(ctx context.Context, client *OAuthClient, in
 	var out *OAuthTokenResponse
 	var fail *OAuthError
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		out, fail = nil, nil // the transaction may run again after a busy commit
 		var tokID, grantID string
 		var expires int64
 		var rotated, revoked sql.NullInt64

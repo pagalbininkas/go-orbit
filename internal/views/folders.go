@@ -579,8 +579,10 @@ func (s *Service) placeSharedFolder(ctx context.Context, tx *sql.Tx, now time.Ti
 // (at most MaxFolderDeleteViews). What is not the owner's (views shared with
 // them, shared folders they placed there) is only moved to the parent.
 func (s *Service) DeleteFolder(ctx context.Context, id string, rev int64, deleteViews bool) (*FolderDeleted, error) {
-	out := &FolderDeleted{DeletedFolders: []string{}, DeletedViews: []string{}, MovedFolders: []string{}, MovedViews: []string{}}
+	out := &FolderDeleted{}
 	err := s.Tx(ctx, func(tx *sql.Tx, now time.Time) error {
+		// Start empty: the transaction may run again after a busy commit.
+		*out = FolderDeleted{DeletedFolders: []string{}, DeletedViews: []string{}, MovedFolders: []string{}, MovedViews: []string{}}
 		cur, err := s.getFolder(ctx, tx, id)
 		if err != nil {
 			return err

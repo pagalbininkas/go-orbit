@@ -181,6 +181,7 @@ func (s *Service) GetOAuthRequest(ctx context.Context, id string) (*OAuthRequest
 	var r *oauthRequestRow
 	var remembered, declined sql.NullString
 	if err := s.tx(ctx, func(tx *sql.Tx) error {
+		remembered, declined = sql.NullString{}, sql.NullString{} // the transaction may run again after a busy commit
 		var err error
 		if r, err = s.bindOAuthRequest(ctx, tx, sha256Hex(id), p.UserID, now); err != nil {
 			return err

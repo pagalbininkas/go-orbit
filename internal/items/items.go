@@ -632,6 +632,7 @@ func idempotencyPrincipal(ctx context.Context) string {
 // the request replayed), "" when the key is new or expired (an expired row
 // is removed), or a conflict when the key came with a different request.
 func lookupIdempotency(ctx context.Context, tx *sql.Tx, now time.Time, principal string, idem *Idempotency) (string, error) {
+	idem.Replayed = false // the transaction may run again after a busy commit
 	var hash, itemID string
 	var created int64
 	err := tx.QueryRowContext(ctx, `SELECT request_hash, item_id, created_at FROM idempotency_keys WHERE principal = ? AND key = ?`,
