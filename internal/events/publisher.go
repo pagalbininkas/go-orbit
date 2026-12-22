@@ -107,6 +107,9 @@ func (p *Publisher) Drain(ctx context.Context) (int, error) {
 		}
 		p.sink = s
 	}
+	if err := p.unstick(ctx); err != nil {
+		return 0, err
+	}
 	n := 0
 	for {
 		published, failed, err := p.relay.Once(ctx)
@@ -134,6 +137,21 @@ func (p *Publisher) Drain(ctx context.Context) (int, error) {
 		}
 	}
 	return n, nil
+}
+
+// unstick moves waiting events whose time is further ahead than the longest
+// retry wait back to now. A clock that was set ahead leaves such times behind,
+// and the relay would hold every later event until the clock caught up. The
+// creation times, and so the order, do not change; dead events are left alone.
+func (p *Publisher) unstick(ctx context.Context) error {
+	now := p.Clock.Now()
+	_, err := p.DB.W.ExecContext(ctx, `UPDATE event_outbox SET next_attempt_at = ?
+WHERE published_at IS NULL AND dead_at IS NULL AND next_attempt_at > ?`,
+		now.UnixMilli(), now.Add(retryPolicy.Max).UnixMilli())
+	if err != nil {
+		return fmt.Errorf("outbox: unstick: %w", err)
+	}
+	return nil
 }
 
 // relaySink hands the relay's messages to the publisher's sink.

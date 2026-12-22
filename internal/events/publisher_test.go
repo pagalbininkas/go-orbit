@@ -282,3 +282,114 @@ func TestUpgradeV040Outbox(t *testing.T) {
 		t.Fatalf("requeued %v, want %v", e.sink.order[4:], want)
 	}
 }
+
+// registerTestKind makes an event kind the recorder accepts, for this test only.
+func registerTestKind(t *testing.T) Kind {
+	t.Helper()
+	kind := Kind{Entity: "clock_test", Action: "created", Version: 1, Trigger: "test"}
+	catalog[kind.Type()] = kind
+	t.Cleanup(func() { delete(catalog, kind.Type()) })
+	return kind
+}
+
+// appendAt records one event the way a transaction does, at the given time.
+func (e *env) appendAt(t *testing.T, kind Kind, n int, at time.Time) {
+	t.Helper()
+	rec := &Recorder{Enabled: true, Source: "test"}
+	if err := e.db.Tx(t.Context(), func(tx *store.Tx) error {
+		return rec.Append(t.Context(), tx, at, kind, fmt.Sprint(n), map[string]int{"n": n})
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// rowIDs are the ids of the unpublished events in the order they were written.
+func (e *env) rowIDs(t *testing.T) []string {
+	t.Helper()
+	return e.list(t, `SELECT id FROM event_outbox ORDER BY rowid`)
+}
+
+// TestClockAheadDoesNotHoldEvents: a clock set ahead writes events with future
+// times. Once the clock is corrected, they must not hold back the events
+// behind them, and the order is kept.
+func TestClockAheadDoesNotHoldEvents(t *testing.T) {
+	kind := registerTestKind(t)
+	start := time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC)
+	for _, ahead := range []time.Duration{time.Hour, 365 * 24 * time.Hour} {
+		t.Run(ahead.String(), func(t *testing.T) {
+			t.Run("corrected before publish", func(t *testing.T) {
+				e := newEnv(t, newDB(t))
+				e.clk.Set(start.Add(ahead))
+				e.appendAt(t, kind, 1, e.clk.Now())
+				e.appendAt(t, kind, 2, e.clk.Now())
+				e.clk.Set(start)
+				e.appendAt(t, kind, 3, e.clk.Now())
+				e.drain(t)
+				if want := e.rowIDs(t); !slices.Equal(e.sink.order, want) || len(want) != 3 {
+					t.Fatalf("published %v, want %v", e.sink.order, want)
+				}
+			})
+			t.Run("corrected while Pulse is down", func(t *testing.T) {
+				e := newEnv(t, newDB(t))
+				e.clk.Set(start.Add(ahead))
+				e.appendAt(t, kind, 1, e.clk.Now())
+				e.clk.Set(start)
+				up := e.pub.Connect
+				e.pub.Connect = func() (Sink, error) { return nil, ErrNotConnected }
+				if _, err := e.pub.Drain(t.Context()); !errors.Is(err, ErrNotConnected) {
+					t.Fatalf("drain without a connection: %v", err)
+				}
+				e.pub.Connect = up
+				e.appendAt(t, kind, 2, e.clk.Now())
+				e.drain(t)
+				if want := e.rowIDs(t); !slices.Equal(e.sink.order, want) || len(want) != 2 {
+					t.Fatalf("published %v, want %v", e.sink.order, want)
+				}
+			})
+			t.Run("failed send while ahead", func(t *testing.T) {
+				e := newEnv(t, newDB(t))
+				e.clk.Set(start.Add(ahead))
+				e.appendAt(t, kind, 1, e.clk.Now())
+				id := e.rowIDs(t)[0]
+				e.sink.fails[id] = 1
+				e.drain(t) // fails: the retry is due after the backoff, which is ahead of the clock
+				e.clk.Set(start)
+				e.appendAt(t, kind, 2, e.clk.Now())
+				e.drain(t)
+				if want := e.rowIDs(t); !slices.Equal(e.sink.order, want) || len(want) != 2 {
+					t.Fatalf("published %v, want %v", e.sink.order, want)
+				}
+			})
+			t.Run("waiting event with a future time from before", func(t *testing.T) {
+				e := newEnv(t, newDB(t))
+				e.enqueue(t, "evt_migrated", `{"data":{}}`)
+				future := start.Add(ahead).UnixMilli()
+				if _, err := e.db.W.Exec(`UPDATE event_outbox SET created_at = ?, next_attempt_at = ? WHERE id = 'evt_migrated'`, future, future); err != nil {
+					t.Fatal(err)
+				}
+				e.appendAt(t, kind, 2, start) // the clock is not ahead any more
+				e.drain(t)
+				if want := e.rowIDs(t); !slices.Equal(e.sink.order, want) || len(want) != 2 || want[0] != "evt_migrated" {
+					t.Fatalf("published %v, want %v", e.sink.order, want)
+				}
+			})
+			t.Run("dead events keep their times", func(t *testing.T) {
+				e := newEnv(t, newDB(t))
+				e.pub.MaxAttempts = 1
+				e.clk.Set(start.Add(ahead))
+				e.appendAt(t, kind, 1, e.clk.Now())
+				e.sink.fails[e.rowIDs(t)[0]] = 1
+				e.drain(t) // one attempt is all it gets: dead
+				before := e.list(t, `SELECT next_attempt_at || ' ' || (dead_at IS NOT NULL) FROM event_outbox`)
+				e.clk.Set(start)
+				e.drain(t)
+				if after := e.list(t, `SELECT next_attempt_at || ' ' || (dead_at IS NOT NULL) FROM event_outbox`); !slices.Equal(before, after) || len(after) != 1 {
+					t.Fatalf("dead event changed: %q, was %q", after, before)
+				}
+				if len(e.sink.order) != 0 {
+					t.Fatalf("published a dead event: %v", e.sink.order)
+				}
+			})
+		})
+	}
+}
