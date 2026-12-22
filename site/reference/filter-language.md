@@ -8,7 +8,7 @@ every field, operator and function with examples, and lists what is rejected.
 <!--@include: ../../docs/contracts/core-api.md#filter-language-->
 
 Check an expression without saving anything with `validate_filter` (`POST /api/v1/filters/validate`). A filter
-that does not compile is `422 invalid_filter` with a message and `details.position`.
+that does not compile is `422 invalid_filter` with a message and `position`.
 
 Pulse rules use a different, evaluated expression language over events: see the
 [Pulse contract](/reference/contracts/pulse#expressions).

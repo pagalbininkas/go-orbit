@@ -207,12 +207,14 @@ func sortedKeys[V any](m map[string]V) []string {
 func expressionError(issues []ExprIssue) error {
 	fields := make([]api.FieldError, len(issues))
 	msgs := make([]string, len(issues))
+	exprs := make([]api.ExpressionIssue, len(issues))
 	for i, is := range issues {
+		exprs[i] = api.ExpressionIssue{Field: is.Field, Position: is.Position, Line: is.Line, Column: is.Column, Message: is.Message}
 		fields[i] = api.Field(is.Field, fmt.Sprintf("%s (at position %d)", is.Message, is.Position))
 		msgs[i] = is.Field + ": " + is.Message
 	}
 	return api.Errorf(http.StatusUnprocessableEntity, "invalid_expression", "some expressions are invalid: "+strings.Join(msgs, "; ")).
-		WithDetails(map[string]any{"fields": fields, "expressions": issues, "position": issues[0].Position})
+		WithFields(fields...).WithExpressions(exprs).WithPosition(issues[0].Position)
 }
 
 // normalize trims and checks the structure of a rule (not its expressions).

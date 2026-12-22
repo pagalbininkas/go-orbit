@@ -118,7 +118,7 @@ describe('offline write queue (page)', () => {
     online = false
     await createItemActions(qc).update(findCachedItem(qc, 'itm_a')!, { due_at: '2026-11-16T09:00:00Z' })
     online = true
-    respond = (c) => (c.method === 'PATCH' ? jsonResponse(412, { error: { code: 'precondition_failed', message: 'changed' } }) : jsonResponse(200, { items: [] }))
+    respond = (c) => (c.method === 'PATCH' ? jsonResponse(412, { code: 'precondition_failed', detail: 'changed' }) : jsonResponse(200, { items: [] }))
     const r = await flushNow()
     expect(r).toMatchObject({ dropped: 1, remaining: 0 })
     expect(toastMock.error).toHaveBeenCalledWith('“Buy milk” changed elsewhere, so your offline change was not applied.', expect.anything())

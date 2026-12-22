@@ -157,6 +157,7 @@ func (a *App) buildHandler() http.Handler {
 	r.Route(api.Prefix, func(r chi.Router) {
 		r.Use(httpmw.NoStore(), api.MaxBodyFunc(func(r *http.Request) int64 { return a.Svc.bodyLimit(r, a.Cfg.HTTP.MaxBodyBytes) }), a.Auth.Middleware)
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) { api.WriteError(w, r, api.NotFound("endpoint")) })
+		r.MethodNotAllowed(api.MethodNotAllowed)
 		r.Get("/version", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]string{"version": a.Version, "api": api.Version})
 		})
@@ -173,7 +174,7 @@ func (a *App) buildHandler() http.Handler {
 			if d, on := a.oauthDiscovery(); on {
 				mo.OAuth = &mcp.OAuthOptions{ResourceMetadata: d.resourceMetadataURL(), Scopes: d.scopes}
 			}
-			srv, err := mcp.New(a.API, mcp.InProcess{Handler: root}, mo)
+			srv, err := mcp.New(a.API, mcp.InProcess(root), mo)
 			if err != nil {
 				panic(err) // a programming error in operation metadata
 			}

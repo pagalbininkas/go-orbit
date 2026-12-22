@@ -301,7 +301,7 @@ func (h *Handlers) registerOAuth(a *api.API) {
 // consentLimit rate-limits consent decisions per user.
 func (h *Handlers) consentLimit(ctx context.Context) error {
 	if ok, wait := h.limits().consent.Allow("u:" + auth.FromContext(ctx).UserID); !ok {
-		return api.TooMany("too many connection decisions; wait a minute").WithDetails(map[string]any{"retry_after_seconds": int(wait.Seconds()) + 1})
+		return api.TooMany("too many connection decisions; wait a minute").WithRetryAfter(wait)
 	}
 	return nil
 }

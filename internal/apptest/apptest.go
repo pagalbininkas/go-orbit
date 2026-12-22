@@ -125,7 +125,7 @@ type Response struct {
 	Status  int
 	Header  http.Header
 	Body    []byte
-	Code    string // error code from the envelope
+	Code    string // error code of the problem document
 	Message string
 }
 
@@ -170,14 +170,12 @@ func (c *Client) Do(method, path string, body any, hdr ...string) *Response {
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
 	r := &Response{Status: resp.StatusCode, Header: resp.Header, Body: b}
-	var env struct {
-		Error struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		} `json:"error"`
+	var p struct {
+		Code   string `json:"code"`
+		Detail string `json:"detail"`
 	}
-	if resp.StatusCode >= 400 && json.Unmarshal(b, &env) == nil {
-		r.Code, r.Message = env.Error.Code, env.Error.Message
+	if resp.StatusCode >= 400 && json.Unmarshal(b, &p) == nil {
+		r.Code, r.Message = p.Code, p.Detail
 	}
 	return r
 }

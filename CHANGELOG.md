@@ -11,7 +11,8 @@ limits, web UI serving, the command line, password hashing, TOTP, logging and re
 (SSRF) policy on go-x netpolicy. Stage B moves the database onto go-x sqlitedb and sqlmigrate, the background jobs onto
 go-x jobs, and upgrades the SQLite driver to modernc.org/sqlite 1.64. Stage C moves the HTTP middleware, the
 listeners, the health endpoints and the metrics onto go-x httpmw, httpserver, health and metrics. Stage E seals stored
-secrets with go-x keyring. No API change; stored passwords, authenticator secrets and recovery codes keep working.
+secrets with go-x keyring. Stage D moves the API errors onto go-x apperr and humakit, and the MCP server onto go-x
+mcpserver: **the format of API errors changes** (below). Stored passwords, authenticator secrets and recovery codes keep working.
 
 **The first start converts the migrations table** and, by default, writes a `.pre-<version>.bak` copy first. Going back
 to 0.4 or older after that is not supported: restore a backup made before the upgrade
@@ -23,6 +24,27 @@ space; this needs free disk space of up to twice the size of the database. If it
 again at the next start. Start with the same `secrets.key`, `secrets.key_file` or `orbit.secret-key` as before.
 Backup copies made before the upgrade still hold authenticator secrets in the clear: delete the `.pre-*.bak` files once
 the new version works.
+
+### Breaking for API clients
+
+- **Error bodies.** Every error under `/api/v1` is an RFC 9457 problem document with `Content-Type:
+  application/problem+json`. Codes, statuses and messages are the same; they moved:
+
+  | Before | Now |
+  |---|---|
+  | `error.code` | `code` |
+  | `error.message` | `detail` |
+  | `error.request_id` | `request_id` |
+  | `error.details.fields` | `errors`, entries of `field` and `message` |
+  | `error.details.position`, `.expressions`, `.current_etag`, `.retry_after_seconds` | the same names at the top level |
+
+  `location` is gone from the field entries; where it was the only name (`header.If-Match`, `header.Idempotency-Key`,
+  `query.folder`), it is now in `field`. Update the Terraform provider to a version that reads this format, and
+  any script that reads `error`. The OAuth endpoints and MCP tool errors are unchanged. In the OpenAPI document,
+  `ProblemError` replaces `Error` and `ErrorInfo`.
+- **Open web UI tabs** loaded before the upgrade show "Request failed (HTTP …)" instead of the reason until they are
+  reloaded. Changes queued offline before the upgrade are sent as usual.
+- **MCP over HTTP** refuses JSON-RPC batches (400) and browser requests from another origin (403).
 
 ### Breaking for monitoring
 
@@ -40,6 +62,11 @@ the new version works.
   catch-all one (web UI files among them) is logged with `path` `[REDACTED]`.
 
 ### Changes to check
+
+- A 429 answer also has a `Retry-After` header, and a 405 answer under `/api/v1` has an error body and `Allow`.
+- MCP: tools carry the `idempotentHint` and `openWorldHint` annotations and `mcpserver/class` and `mcpserver/permission`
+  in `_meta`. An answer over 8 MiB is a `too_large` tool error. A failed resource read gives the status only.
+  `orbit mcp` no longer follows redirects: give it the server's final address.
 
 - Behind a trusted proxy, a malformed `X-Forwarded-For` entry now gives the last valid hop (before: the proxy that
   connected), an entry may carry a port, and when every hop is trusted the left-most one is the client. Rate limits and

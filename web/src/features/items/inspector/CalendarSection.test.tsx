@@ -30,7 +30,7 @@ beforeEach(() => {
       const c = { method: init.method ?? 'GET', path: u.pathname.replace('/api/v1', ''), body: init.body ? JSON.parse(String(init.body)) : undefined }
       calls.push(c)
       if (c.path === '/calendar/accounts') return jsonResponse(200, { items: accountList })
-      if (c.method === 'POST') return promoteStatus === 200 ? jsonResponse(200, makeItem({ id: 'itm_1', calendar: { account_id: 'cal_1', provider: 'caldav', calendar_id: c.body ? (c.body as { calendar_id: string }).calendar_id : '', calendar_name: 'Work', state: 'pending', last_synced_at: null } })) : jsonResponse(promoteStatus, { error: { code: 'unprocessable', message: 'The item needs a start or due time', request_id: 'r1' } })
+      if (c.method === 'POST') return promoteStatus === 200 ? jsonResponse(200, makeItem({ id: 'itm_1', calendar: { account_id: 'cal_1', provider: 'caldav', calendar_id: c.body ? (c.body as { calendar_id: string }).calendar_id : '', calendar_name: 'Work', state: 'pending', last_synced_at: null } })) : jsonResponse(promoteStatus, { code: 'unprocessable', detail: 'The item needs a start or due time', request_id: 'r1' })
       return jsonResponse(200, makeItem({ id: 'itm_1' }))
     }),
   )

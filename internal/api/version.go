@@ -1,5 +1,5 @@
 // Package api hosts Orbit's versioned public Management API: huma operations
-// with a generated OpenAPI 3.1 document, the structured error envelope,
+// with a generated OpenAPI 3.1 document, problem+json errors,
 // pagination, optimistic concurrency and shared HTTP middleware.
 package api
 

@@ -101,7 +101,7 @@ describe('complete', () => {
 
   it('rolls back when the server refuses', async () => {
     const { qc, item, actions } = setup()
-    respond = () => jsonResponse(500, { error: { code: 'internal', message: 'boom' } })
+    respond = () => jsonResponse(500, { code: 'internal', detail: 'boom' })
     await actions.complete(item)
     expect(findCachedItem(qc, 'itm_a')!.status).toBe('open')
     expect(toastMock.error).toHaveBeenCalled()
@@ -120,7 +120,7 @@ describe('update', () => {
   it('on 412 rolls back, says the item changed, and refetches it', async () => {
     const { qc, item, actions } = setup()
     qc.setQueryData(qk.item('itm_a'), item)
-    respond = (c) => (c.method === 'PATCH' ? jsonResponse(412, { error: { code: 'revision_mismatch', message: 'changed', details: { current_etag: '"r9"' } } }) : jsonResponse(200, { ...item, revision: 9, title: 'Theirs' }))
+    respond = (c) => (c.method === 'PATCH' ? jsonResponse(412, { code: 'revision_mismatch', detail: 'changed', current_etag: '"r9"' }) : jsonResponse(200, { ...item, revision: 9, title: 'Theirs' }))
     await actions.update(item, { title: 'Mine' })
     expect(qc.getQueryData<Item>(qk.item('itm_a'))!.title).not.toBe('Mine')
     expect(toastMock).toHaveBeenCalledWith('This item changed elsewhere. Showing the latest version.', expect.anything())
@@ -164,7 +164,7 @@ describe('remove', () => {
 
   it('puts the item back when the delete conflicts', async () => {
     const { item, ids, actions } = setup()
-    respond = () => jsonResponse(412, { error: { code: 'revision_mismatch', message: 'changed' } })
+    respond = () => jsonResponse(412, { code: 'revision_mismatch', detail: 'changed' })
     actions.remove(item)
     await vi.waitFor(() => expect(toastMock).toHaveBeenCalledWith(expect.stringContaining('was not deleted'), expect.anything()))
     expect(ids('inbox')).toEqual(['itm_a', 'itm_b'])
@@ -172,7 +172,7 @@ describe('remove', () => {
 
   it('leaves the item out when it was already deleted elsewhere', async () => {
     const { item, ids, actions } = setup()
-    respond = () => jsonResponse(409, { error: { code: 'item_trashed', message: 'in the trash' } })
+    respond = () => jsonResponse(409, { code: 'item_trashed', detail: 'in the trash' })
     actions.remove(item)
     await vi.waitFor(() => expect(pendingDeletes.state.has('itm_a')).toBe(false))
     expect(ids('inbox')).toEqual(['itm_b'])

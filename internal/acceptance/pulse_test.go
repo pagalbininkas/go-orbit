@@ -154,21 +154,16 @@ func TestPulseRuleValidation(t *testing.T) {
 		"when": `payload.x ==`, "fields": map[string]string{"title": `"ok"`, "labels": `{"a": nope}`}}
 	r := e.Admin.Do(http.MethodPost, "/pulse/rules", body)
 	var env struct {
-		Error struct {
-			Code    string `json:"code"`
-			Details struct {
-				Position    int `json:"position"`
-				Expressions []struct {
-					Field    string `json:"field"`
-					Message  string `json:"message"`
-					Position int    `json:"position"`
-				} `json:"expressions"`
-			} `json:"details"`
-		} `json:"error"`
+		Position    int `json:"position"`
+		Expressions []struct {
+			Field    string `json:"field"`
+			Message  string `json:"message"`
+			Position int    `json:"position"`
+		} `json:"expressions"`
 	}
 	_ = json.Unmarshal(r.Body, &env)
-	ex := env.Error.Details.Expressions
-	if r.Status != 422 || env.Error.Code != "invalid_expression" || len(ex) != 2 || ex[0].Field != "when" || ex[0].Position != 12 ||
+	ex := env.Expressions
+	if r.Status != 422 || r.Code != "invalid_expression" || env.Position != 12 || len(ex) != 2 || ex[0].Field != "when" || ex[0].Position != 12 ||
 		ex[1].Field != "fields.labels" || ex[1].Position != 6 || !strings.Contains(ex[1].Message, "nope") {
 		t.Fatalf("compile errors: %d %s", r.Status, r.Body)
 	}

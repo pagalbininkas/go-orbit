@@ -56,7 +56,7 @@ Every rule write is audited (`pulse_rule.create|update|delete`), appears in the 
   created the item), `label` (the value of `label_key` on the item, a correlation key). The newest item the
   owner can see wins.
 - Expressions compile when the rule is saved: a problem answers `422` with code `invalid_expression` and
-  `details.expressions: [{field, message, position, line, column}]` (`field` is `when`, `target` or
+  `expressions: [{field, message, position, line, column}]` (`field` is `when`, `target` or
   `fields.<name>`; `position` in UTF-16 code units). Other problems are `422 validation_failed`.
 - Compiled programs are cached per rule id and revision and swapped in atomically after a save; an event is
   handled by the rule set that was current when it arrived.

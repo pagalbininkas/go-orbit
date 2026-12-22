@@ -130,7 +130,7 @@ func TestOAuthDiscoveryDisabled(t *testing.T) {
 	e := start(t)
 	for _, p := range []string{"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/api/v1/mcp", "/.well-known/oauth-authorization-server", "/.well-known/openid-configuration"} {
 		resp, _ := getMeta(t, e, "GET", p)
-		if resp.StatusCode != 404 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") {
+		if resp.StatusCode != 404 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/problem+json") {
 			t.Errorf("%s: %d %s", p, resp.StatusCode, resp.Header.Get("Content-Type"))
 		}
 	}
@@ -161,7 +161,7 @@ func TestOAuthDiscoveryHeadAndTrailingSlash(t *testing.T) {
 	for _, v := range []string{"/.well-known/openid-configuration", "/.well-known/openid-configuration/"} {
 		for _, m := range []string{"GET", "HEAD"} {
 			resp, b := doReq(t, e, m, v, nil)
-			if resp.StatusCode != 404 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") || (m == "HEAD") != (len(b) == 0) {
+			if resp.StatusCode != 404 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/problem+json") || (m == "HEAD") != (len(b) == 0) {
 				t.Errorf("%s %s: %d %s (%d bytes)", m, v, resp.StatusCode, resp.Header.Get("Content-Type"), len(b))
 			}
 		}
@@ -174,7 +174,7 @@ func TestOAuthDiscoveryDisabledHeadAndTrailingSlash(t *testing.T) {
 		for _, v := range []string{p, p + "/"} {
 			for _, m := range []string{"GET", "HEAD"} {
 				resp, b := doReq(t, e, m, v, nil)
-				if resp.StatusCode != 404 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") || (m == "HEAD" && len(b) != 0) {
+				if resp.StatusCode != 404 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/problem+json") || (m == "HEAD" && len(b) != 0) {
 					t.Errorf("%s %s: %d %s", m, v, resp.StatusCode, resp.Header.Get("Content-Type"))
 				}
 			}

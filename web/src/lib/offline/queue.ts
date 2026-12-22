@@ -21,6 +21,7 @@
  * `idempotency_key_reused` means its item was created and deleted since, and
  * the entry is dropped quietly.
  */
+import { parseProblem } from '../api/problem'
 import { DB_NAME, openDB, req, tx } from './idb'
 
 export type QueueKind = 'create' | 'complete' | 'reopen' | 'triage' | 'snooze' | 'update'
@@ -312,7 +313,7 @@ export class OfflineQueue {
         await this.update(e.seq, { attempts: e.attempts + 1 })
         return done('retry')
       }
-      if (res.status === 409 && e.kind === 'create' && errorCode(res.body) === 'idempotency_key_reused') {
+      if (res.status === 409 && e.kind === 'create' && parseProblem(res.body).code === 'idempotency_key_reused') {
         // The create was applied by an earlier attempt and the item deleted since: nothing to report.
         await this.remove(e.seq)
         dropped++
@@ -385,13 +386,12 @@ export class OfflineQueue {
   }
 
   private async drop(e: QueueEntry, res: Response0) {
-    const err = (res.body as { error?: { message?: string } } | undefined)?.error
     const notice: Notice = {
       reason: res.status === 412 || res.status === 409 ? 'conflict' : 'rejected',
       kind: e.kind,
       title: e.title,
       itemId: e.itemId,
-      message: err?.message ?? `HTTP ${res.status}`,
+      message: parseProblem(res.body).detail ?? `HTTP ${res.status}`,
       createdAt: this.now(),
     }
     await this.serial(() =>
@@ -427,12 +427,8 @@ export class OfflineQueue {
   }
 }
 
-function errorCode(body: unknown): string | undefined {
-  return (body as { error?: { code?: string } } | undefined)?.error?.code
-}
-
 function isCSRFError(body: unknown): boolean {
-  const code = errorCode(body)
+  const code = parseProblem(body).code
   return code === 'csrf_invalid' || code === 'origin_mismatch'
 }
 

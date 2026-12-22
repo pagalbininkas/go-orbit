@@ -183,7 +183,7 @@ Over MCP, a webhook persona's signing secret is never returned, and rotating it 
 
 Sign-in, the TOTP step, re-authentication and the current-password check of a password change share one budget. An
 attempt is counted **before** the password is checked, so parallel guesses cannot exceed the budget; a success
-gives its attempt back. Over the limit the answer is 429 with `details.retry_after_seconds`. Unknown usernames and
+gives its attempt back. Over the limit the answer is 429 with `retry_after_seconds` and a `Retry-After` header. Unknown usernames and
 wrong passwords get the same answer.
 
 Behind a reverse proxy, set `http.trusted_proxies`. Otherwise every client appears to come from the proxy and

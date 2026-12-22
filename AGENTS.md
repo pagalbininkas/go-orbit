@@ -46,7 +46,7 @@ the visual system in `docs/design/DESIGN.md`.
 ## Conventions
 - Shared building blocks come from `github.com/aurimasniekis/go-x` modules, tagged versions only (no `replace`, no
   pseudo-versions): clock, ulid, backoff, ratelimit, spa, cli, auth/password, auth/otp, logger, netpolicy, redact,
-  sqlitedb, sqlmigrate, jobs, httpmw, httpserver, health, metrics, keyring, sqlkeystore.
+  sqlitedb, sqlmigrate, jobs, httpmw, httpserver, health, metrics, keyring, sqlkeystore, apperr, humakit, mcpserver.
 - A new column for a secret that must be read back needs a `Field` in `internal/platform/secretbox/fields.go`; seal and
   open it with `secretbox.Box`, never store it in the clear.
 - Go 1.27, stdlib first; tests with stdlib `testing`, table-driven `t.Run`, `httptest`, fake clock,
@@ -59,7 +59,8 @@ the visual system in `docs/design/DESIGN.md`.
   The function runs again when SQLite is busy: reset every captured result at its top and log in `tx.AfterCommit`.
   `internal/store/storetest` makes commits fail as busy.
 - IDs: prefixed ULIDs from `internal/platform/ids` (prefixes are public contract).
-- API: huma operations under `/api/v1`, errors `{"error":{code,message,request_id,details}}`, cursor
+- API: huma operations under `/api/v1`, errors are problem+json (`api.Errorf` and its `With…` methods; a new code goes in the
+  table of `internal/api/errors_test.go`), cursor
   pagination, `ETag`/`If-Match`.
 - Generated files, each drift-tested; never hand-edit: `api/openapi.yaml` and `web/src/lib/api/schema.gen.ts`
   (`make gen`), `orbit.example.yaml` and `.env.example` (`make gen-config`), `docs/reference/mcp-tools.md`

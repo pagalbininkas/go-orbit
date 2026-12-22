@@ -132,5 +132,5 @@ func folderParam(v string) (string, error) {
 	case strings.HasPrefix(v, "vfd_"):
 		return v, nil
 	}
-	return "", api.Invalid("invalid folder", api.FieldError{Location: "query.folder", Message: "must be a view folder id or root"})
+	return "", api.Invalid("invalid folder", api.Field("query.folder", "must be a view folder id or root"))
 }

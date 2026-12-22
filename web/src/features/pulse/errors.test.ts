@@ -95,8 +95,8 @@ describe('server error positions → fields', () => {
   it('puts validation_failed messages on their inputs', () => {
     const e = new ApiError(422, 'validation_failed', 'invalid', undefined, {
       fields: [
-        { field: 'subject', location: 'body.subject', message: 'must not match evt.orbit.>: Orbit does not consume its own events' },
-        { location: 'body.rule.name', message: 'expected length >= 1' },
+        { field: 'subject', message: 'must not match evt.orbit.>: Orbit does not consume its own events' },
+        { field: 'rule.name', message: 'expected length >= 1' },
         { field: 'fields.title', message: 'create_item needs a title expression' },
         { field: 'target.label_key', message: 'must be a label key' },
         { field: 'fields', message: '"x" is not a rule field' },

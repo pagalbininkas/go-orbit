@@ -170,7 +170,7 @@ Every example above was checked against `POST /api/v1/filters/validate`.
 | `status == "finished"` | Not one of the status values. |
 | `due_at ? 1 : 2`, `tags[0]`, `{a: 1}`, `title?.x` | Conditionals, indexing, map literals and optional chaining are not supported. |
 
-A rejected filter is `422 invalid_filter` with a message and `details.position`, an offset into the expression in
+A rejected filter is `422 invalid_filter` with a message and `position`, an offset into the expression in
 UTF-16 code units (what JavaScript string indexes use).
 
 ## Sorting and other narrowing

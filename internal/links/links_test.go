@@ -235,7 +235,7 @@ func TestPreviewRateLimitAndPrune(t *testing.T) {
 	e.preview(t, "/a") // cache hits are free
 	_, err := e.svc.Preview(e.ctx, PreviewInput{URL: e.srv.URL + "/c"})
 	var ae *api.Error
-	if !errors.As(err, &ae) || ae.GetStatus() != http.StatusTooManyRequests {
+	if !errors.As(err, &ae) || ae.Status() != http.StatusTooManyRequests {
 		t.Fatalf("third fetch: %v", err)
 	}
 	// Another user has their own budget.
@@ -275,7 +275,7 @@ func TestPreviewDisabled(t *testing.T) {
 	e := newEnv(t, 1, func(http.ResponseWriter, *http.Request) {})
 	e.svc.o.Enabled = false
 	var ae *api.Error
-	if _, err := e.svc.Preview(e.ctx, PreviewInput{URL: "https://example.com/"}); !errors.As(err, &ae) || ae.GetStatus() != http.StatusNotFound {
+	if _, err := e.svc.Preview(e.ctx, PreviewInput{URL: "https://example.com/"}); !errors.As(err, &ae) || ae.Status() != http.StatusNotFound {
 		t.Fatalf("disabled: %v", err)
 	}
 }

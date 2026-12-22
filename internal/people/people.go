@@ -322,8 +322,8 @@ func (s *Service) CheckURL(raw string) error {
 func whenError(err error) error {
 	var qe *query.Error
 	if errors.As(err, &qe) {
-		return api.Errorf(http.StatusUnprocessableEntity, "invalid_filter", "when: "+qe.Message).WithDetails(map[string]any{
-			"fields": []api.FieldError{api.Field("when", qe.Message)}, "position": qe.Position})
+		return api.Errorf(http.StatusUnprocessableEntity, "invalid_filter", "when: "+qe.Message).
+			WithFields(api.Field("when", qe.Message)).WithPosition(qe.Position)
 	}
 	return err
 }

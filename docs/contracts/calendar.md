@@ -6,7 +6,7 @@ overwritten by the next change to the item, and nothing is read back. Convention
 - paths are under `/api/v1`;
 - times are RFC 3339 UTC;
 - updates take `If-Match: "r<revision>"` (or `*`);
-- errors use the standard envelope.
+- errors are problem documents ("Errors" there).
 
 Setting up accounts is described in `../guides/calendar.md`.
 

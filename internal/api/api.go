@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -11,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aurimasniekis/go-x/humakit"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
@@ -74,7 +74,7 @@ func New(r chi.Router, version string) *API {
 	cfg := huma.DefaultConfig("Orbit Management API", version)
 	cfg.Info.Description = "Public Management API for Orbit, a personal life-capture app: items (tasks, notes, reminders, ideas, " +
 		"links), labels, tags, views, attachments, settings, users and tokens. The web UI and the MCP server use " +
-		"this API. Errors use the envelope {\"error\":{code,message,request_id,details}}. " +
+		"this API. Errors are RFC 9457 problem documents (application/problem+json) with a stable code and a request_id. " +
 		"Mutable objects carry a revision; send it back as If-Match to update."
 	cfg.Info.License = &huma.License{Name: "Apache-2.0", Identifier: "Apache-2.0"}
 	cfg.Servers = []*huma.Server{{URL: Prefix}}
@@ -88,7 +88,11 @@ func New(r chi.Router, version string) *API {
 		"bearer": {Type: "http", Scheme: "bearer", Description: "API token (orb_…)."},
 	}
 	cfg.Security = []map[string][]string{{"session": {}}, {"bearer": {}}}
-	return &API{Huma: humachi.New(r, cfg), Clock: time.Now, Reauth: 10 * time.Minute}
+	h := humachi.New(r, cfg)
+	if err := humakit.DocumentExtensions[ProblemExtensions](h); err != nil {
+		panic(err) // a programming error in ProblemExtensions
+	}
+	return &API{Huma: h, Clock: time.Now, Reauth: 10 * time.Minute}
 }
 
 // Register adds a typed operation guarded by its permission.
@@ -133,9 +137,7 @@ func Register[I, O any](a *API, op Op, h func(ctx context.Context, in *I) (*O, e
 			if mutating && auth.FromContext(ctx).Kind == auth.KindToken && a.AuditWrite != nil {
 				a.AuditWrite(ctx, op, err)
 			}
-			hctx.SetHeader("Content-Type", "application/json")
-			hctx.SetStatus(err.status)
-			_ = json.NewEncoder(hctx.BodyWriter()).Encode(err.ErrorBody)
+			_ = huma.WriteErr(a.Huma, hctx, err.status, err.message, err)
 			return
 		}
 		next(hctx)
@@ -145,16 +147,16 @@ func Register[I, O any](a *API, op Op, h func(ctx context.Context, in *I) (*O, e
 		out, err := h(ctx, in)
 		if err != nil {
 			e := FromError(err)
-			e.ErrorBody.Error.RequestID = obs.RequestID(ctx)
+			rid := obs.RequestID(ctx)
 			if e.status >= http.StatusInternalServerError && a.Log != nil {
 				// The client gets only the request id; the cause goes to the log.
-				a.Log.ErrorContext(ctx, "api.internal_error", "op", op.ID, "request_id", e.ErrorBody.Error.RequestID, "err", err.Error())
+				a.Log.ErrorContext(ctx, "api.internal_error", "op", op.ID, "request_id", rid, "err", err.Error())
 			}
 			a.countError(e)
 			if tokenWrite {
 				a.AuditWrite(ctx, op, e)
 			}
-			return nil, e
+			return nil, e.response(rid)
 		}
 		if tokenWrite {
 			a.AuditWrite(ctx, op, nil)
@@ -175,30 +177,28 @@ func (a *API) guard(ctx context.Context, op Op, mutating bool) *Error {
 		return nil
 	}
 	p := auth.FromContext(ctx)
-	rid := obs.RequestID(ctx)
-	withID := func(e *Error) *Error { e.ErrorBody.Error.RequestID = rid; return e }
 	if !p.Authenticated() {
-		return withID(Unauthorized())
+		return Unauthorized()
 	}
 	if p.Limit != auth.LimitNone && !op.AllowLimited {
 		msg := "finish signing in: enter the code from your authenticator app"
 		if p.Limit == auth.LimitTOTPEnrollment {
 			msg = "two-factor authentication is required: enrol an authenticator app to continue"
 		}
-		return withID(Errorf(http.StatusForbidden, string(p.Limit), msg))
+		return Errorf(http.StatusForbidden, string(p.Limit), msg)
 	}
 	if mutating && p.Kind == auth.KindUser && !p.CSRFChecked {
 		if p.CSRFOrigin != "" {
-			return withID(Errorf(http.StatusForbidden, "origin_mismatch",
-				"this page is open at "+p.CSRFOrigin+", but Orbit only accepts changes from its public URL; open Orbit there or set http.public_url"))
+			return Errorf(http.StatusForbidden, "origin_mismatch",
+				"this page is open at "+p.CSRFOrigin+", but Orbit only accepts changes from its public URL; open Orbit there or set http.public_url")
 		}
-		return withID(Errorf(http.StatusForbidden, "csrf_invalid", "your session changed since this page loaded; reload the page and try again"))
+		return Errorf(http.StatusForbidden, codeCSRF, "your session changed since this page loaded; reload the page and try again")
 	}
 	if !p.Can(op.Permission) {
-		return withID(Forbidden("this action needs the " + string(op.Permission) + " permission, which your account or token does not have"))
+		return Forbidden("this action needs the " + string(op.Permission) + " permission, which your account or token does not have")
 	}
 	if op.Reauth && !p.RecentlyAuthenticated(a.Clock(), a.Reauth) {
-		return withID(Errorf(http.StatusForbidden, "reauth_required", auth.ErrReauthRequired.Error()))
+		return Errorf(http.StatusForbidden, "reauth_required", auth.ErrReauthRequired.Error())
 	}
 	return nil
 }
@@ -235,7 +235,7 @@ func FromError(err error) *Error {
 	case errors.As(err, &fe):
 		return Forbidden(fe.Message)
 	case errors.As(err, &rl):
-		return TooMany(rl.Error()).WithDetails(map[string]any{"retry_after_seconds": int(rl.RetryAfter.Seconds()) + 1})
+		return TooMany(rl.Error()).WithRetryAfter(rl.RetryAfter)
 	case errors.Is(err, auth.ErrNotFound):
 		return NotFound("object")
 	case errors.Is(err, auth.ErrRevisionMismatch):
@@ -256,10 +256,10 @@ func FromError(err error) *Error {
 	case errors.Is(err, auth.ErrOIDCDisabled):
 		return Errorf(http.StatusNotFound, "oidc_disabled", err.Error())
 	case errors.As(err, &he):
-		if e, ok := he.(*Error); ok {
-			return e
+		if p, ok := he.(*humakit.ProblemError); ok {
+			return fromProblem(p)
 		}
-		return Errorf(he.GetStatus(), codeForStatus(he.GetStatus()), he.Error())
+		return Errorf(he.GetStatus(), CodeForStatus(he.GetStatus()), he.Error())
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return Unavailable("the request was cancelled or timed out; try again")
 	}
@@ -310,7 +310,7 @@ func DecodeCursor(c string) (string, error) {
 	}
 	b, err := base64.RawURLEncoding.DecodeString(c)
 	if err != nil || !strings.HasPrefix(string(b), "c1|") {
-		return "", Invalid("invalid cursor", FieldError{Field: "cursor", Location: "query.cursor", Message: "malformed cursor"})
+		return "", Invalid("invalid cursor", Field("cursor", "malformed cursor"))
 	}
 	return strings.TrimPrefix(string(b), "c1|"), nil
 }
@@ -394,7 +394,7 @@ func (m IfMatch) Revision(required bool) (int64, error) {
 	}
 	rev, anyRev, err := ParseETag(m.IfMatch)
 	if err != nil {
-		return 0, Invalid("invalid If-Match header", FieldError{Location: "header.If-Match", Message: err.Error()})
+		return 0, Invalid("invalid If-Match header", Field("header.If-Match", err.Error()))
 	}
 	if anyRev {
 		return 0, nil

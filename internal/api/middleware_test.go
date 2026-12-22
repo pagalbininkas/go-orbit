@@ -139,14 +139,14 @@ func TestRedactPath(t *testing.T) {
 	}
 }
 
-func TestPanicReturnsTheEnvelope(t *testing.T) {
+func TestPanicReturnsAProblem(t *testing.T) {
 	var logs bytes.Buffer
 	m := obs.NewMetrics("test")
 	h := chain(obs.NewLogger(&logs, slog.LevelInfo, "json"), m, func(r chi.Router) {
 		r.Get("/boom", func(http.ResponseWriter, *http.Request) { panic("password=hunter2-secret") })
 	})
 	rec := serve(h, http.MethodGet, Prefix+"/boom", "X-Request-ID", "abc")
-	const want = `{"error":{"code":"internal","message":"internal server error","request_id":"abc"}}` + "\n"
+	const want = `{"type":"about:blank","title":"Internal Server Error","status":500,"detail":"internal server error","code":"internal","request_id":"abc"}` + "\n"
 	if rec.Code != http.StatusInternalServerError || rec.Body.String() != want {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}

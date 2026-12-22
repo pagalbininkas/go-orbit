@@ -119,7 +119,7 @@ describe('createOrderSaver', () => {
   it('puts the confirmed order back when the server refuses', async () => {
     const qc = new QueryClient()
     qc.setQueryData(qk.views, list())
-    respond = () => Promise.resolve(Response.json({ error: { code: 'validation_failed', message: 'nope' } }, { status: 422 }))
+    respond = () => Promise.resolve(Response.json({ code: 'validation_failed', detail: 'nope' }, { status: 422 }))
     await createOrderSaver(qc)(['c', 'b', 'a'])
     expect(order(qc)).toEqual(['a', 'b', 'c'])
   })

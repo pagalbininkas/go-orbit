@@ -125,7 +125,7 @@ func visibleFolders(ctx context.Context) (string, []any) {
 }
 
 func folderErr(code, field, msg string) error {
-	return api.Errorf(http.StatusUnprocessableEntity, code, msg).WithDetails(map[string]any{"fields": []api.FieldError{api.Field(field, msg)}})
+	return api.Errorf(http.StatusUnprocessableEntity, code, msg).WithFields(api.Field(field, msg))
 }
 
 // ListFolders returns the folders the caller can see in tree order (each

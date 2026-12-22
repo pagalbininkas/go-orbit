@@ -4,6 +4,30 @@ The shapes the backend serves and the web UI, MCP tools and Terraform provider c
 `/api/v1`. Times are RFC 3339 UTC strings, or `null`. Lists return `{ "items": [...], "next_cursor": "..." }`.
 Updates need `If-Match: "r<revision>"` (or `*`). The quotes are optional: `r3` and `"r3"` are the same, and a weak `W/"r3"` is accepted. This is lenient on purpose (RFC 9110 requires quotes) so MCP agents that send the bare revision still work; anything else is `422` with the expected form.
 
+## Errors
+
+Every error is an RFC 9457 problem document (`Content-Type: application/problem+json`), from any path under `/api/v1`
+except the OAuth endpoints, whose error format is set by their RFCs:
+
+```json
+{
+  "type": "about:blank", "title": "Unprocessable Entity", "status": 422,
+  "code": "invalid_filter",               // stable; branch on this
+  "detail": "filter: unexpected token",   // readable text, may change
+  "errors": [ { "field": "filter", "message": "unexpected token" } ],
+  "position": 9,
+  "request_id": "req_…"                   // the same as the X-Request-ID header
+}
+```
+
+- `errors` lists the invalid fields, when there are any: a body field by its path (`title`, `place.lat`), a query
+  parameter by its name, and `header.If-Match`, `header.Idempotency-Key` or `query.folder` for those.
+- `position` (`invalid_filter`) is an offset in UTF-16 code units. `expressions` (`invalid_expression`) lists the
+  expressions of a Pulse rule that do not compile. `current_etag` (`revision_mismatch`) is the current ETag, when known.
+  `retry_after_seconds` (`rate_limited`) is the time to wait; the `Retry-After` header has the same number.
+- With `csrf_invalid` only, a second copy of the code and message is sent as `error: { code, message }`, for web UI tabs
+  loaded before the format changed. Do not use it: it will be removed.
+
 ## Item
 
 ```json
@@ -55,7 +79,7 @@ Updates need `If-Match: "r<revision>"` (or `*`). The quotes are optional: `r3` a
 
 | Operation | Method and path | Notes |
 |---|---|---|
-| list-items | `GET /items` | `filter` (expression), `q` (full-text, every word must match as a prefix; accents ignored), `view` (id or slug: applies its filter, and its sort unless `sort` is given), `folder` (a view folder id, not with `view`: items matching any of the caller's views in that folder or below, each once; see View folders), `near` (`lat,lng,radius_m`, radius 1–100000, wrapping at ±180° longitude; sorts nearest first unless `sort` is given), `sort` (`field:asc|desc`, field = created_at, updated_at, due_at, start_at, title, sort_key, `labels.<key>` (enum keys by value order, numbers numerically), `distance` with `near`, or `relevance` with `q`), `cursor`, `limit`. With `q` and no `sort`, results are ranked by `relevance:desc` (SQLite FTS5 bm25; a title match weighs 10× a notes match; ties by id), also over a view's own sort and the `near` distance default. `relevance` without `q` is 422. A filter that does not compile is 422 `invalid_filter` with `details.position`; a cursor from another sort order is 422 (relevance cursors are stable while the matching items do not change). |
+| list-items | `GET /items` | `filter` (expression), `q` (full-text, every word must match as a prefix; accents ignored), `view` (id or slug: applies its filter, and its sort unless `sort` is given), `folder` (a view folder id, not with `view`: items matching any of the caller's views in that folder or below, each once; see View folders), `near` (`lat,lng,radius_m`, radius 1–100000, wrapping at ±180° longitude; sorts nearest first unless `sort` is given), `sort` (`field:asc|desc`, field = created_at, updated_at, due_at, start_at, title, sort_key, `labels.<key>` (enum keys by value order, numbers numerically), `distance` with `near`, or `relevance` with `q`), `cursor`, `limit`. With `q` and no `sort`, results are ranked by `relevance:desc` (SQLite FTS5 bm25; a title match weighs 10× a notes match; ties by id), also over a view's own sort and the `near` distance default. `relevance` without `q` is 422. A filter that does not compile is 422 `invalid_filter` with `position`; a cursor from another sort order is 422 (relevance cursors are stable while the matching items do not change). |
 | create-item | `POST /items` | body: any writable Item field, plus `attachment_ids` (the caller's own unlinked uploads). Optional `Idempotency-Key` header (see below). 201, or 200 on a replay. |
 | capture-item | `POST /items/capture` | `{ "text": "…", "attachment_ids": [] }` — first line is the title; `key=value`, `#tag`, `@mention` tokens are extracted and removed from the title (grammar: `parse.md`). 422 when nothing but tokens is left for the title. Optional `Idempotency-Key` header. 201, or 200 on a replay. |
 | parse-text | `POST /items/parse` | `{ "text" }` → `{ title, body_md, labels, tags, mentions, urls, tokens: [{kind, start, end, text, key, value}] }`, no write; offsets in UTF-16 code units |
@@ -236,7 +260,7 @@ includes the caller's preference revision, so either kind of change makes an old
 `reset-view-preferences` (`DELETE /views/{id}/preferences`) drops the caller's presentation (no change when there is
 none). Custom views belong to their creator and are visible to the users in `shared_with`;
 only the creator may change or delete them (409 for others). Filters are validated on write (422
-`invalid_filter` with `details.position`); `item_count` counts the items the caller can see; `sort: relevance` is
+`invalid_filter` with `position`); `item_count` counts the items the caller can see; `sort: relevance` is
 422 on a view (it needs a search). Lists order system views first (by their position), then custom views by
 `position` — the caller's own position for a view shared with them, once they ordered it — then name, then id.
 Operations: `list-views` (→ `{ items }`), `get-view` (by id or slug; the caller's own view wins over a system or
@@ -373,7 +397,7 @@ and at most 1 MiB of the body read. Only `text/html` and `application/xhtml+xml`
 against the final URL (or `<base href>`) and kept only when http(s). Charsets: UTF-8, or Latin-1 / Windows-1252
 when declared. Failures are a 200 with `status: "failed"` and a fixed reason (never the transport error); a literal
 private, loopback or metadata address is `blocked` without a request or cache entry. Fetches (not cache hits) are
-limited per user to `links.per_minute` (default 20; 429 `rate_limited` with `details.retry_after_seconds`). With
+limited per user to `links.per_minute` (default 20; 429 `rate_limited` with `retry_after_seconds`). With
 `links.previews: false` the operation is 404 `link_previews_disabled`. The cache is shared by all users; a daily job
 drops expired failures and successes expired for more than 90 days (items keep showing a stale success until then).
 Previews are not audited beyond the `api.write` row every token POST gets.
@@ -399,7 +423,7 @@ Password guesses are rate limited per account (`auth.sign_in_rate_limit` attempt
 coming back every window/limit) and per client address (four times that). An attempt is counted before the
 password is checked, so concurrent guesses cannot exceed the budget; a success gives its attempt back. Sign-in,
 the TOTP step, re-authentication and change-password (the current password) share the budget; over it they are
-429 with `details.retry_after_seconds`. A TOTP code is accepted once: a code for the same or an earlier 30-second
+429 with `retry_after_seconds`. A TOTP code is accepted once: a code for the same or an earlier 30-second
 step than the last accepted one is refused, across sessions and re-authentication. Changing a user's role and
 password in one update-user is atomic (a rejected password changes nothing). A live stream (`GET /watch`) ends
 within a poll interval once its session is signed out or revoked.

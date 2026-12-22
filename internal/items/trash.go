@@ -282,7 +282,7 @@ func (s *Service) ListTrash(ctx context.Context, cursor string, limit int) (list
 		ms, id, ok := strings.Cut(after, ":")
 		at, perr := strconv.ParseInt(ms, 10, 64)
 		if !ok || perr != nil || id == "" {
-			return nil, "", counts, api.Invalid("invalid cursor", api.FieldError{Field: "cursor", Location: "query.cursor", Message: "malformed cursor"})
+			return nil, "", counts, api.Invalid("invalid cursor", api.Field("cursor", "malformed cursor"))
 		}
 		where, args = append(where, "(i.trashed_at < ? OR (i.trashed_at = ? AND i.id < ?))"), append(args, at, at, id)
 	}

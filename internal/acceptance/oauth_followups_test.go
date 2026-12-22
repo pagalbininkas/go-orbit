@@ -120,7 +120,7 @@ func TestOAuthClientAuthFailureLimit(t *testing.T) {
 
 // Only a Bearer token that was refused gets error="invalid_token" (RFC 6750
 // §3.1); other schemes get the plain challenge. OAuth tokens on other routes
-// get the error envelope without a challenge, and a path that only decodes
+// get the problem document without a challenge, and a path that only decodes
 // to the MCP path is not the MCP endpoint.
 func TestOAuthChallengeSchemesAndRoutes(t *testing.T) {
 	e := start(t, oauthOn(nil))

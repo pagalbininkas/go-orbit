@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it } from 'vitest'
-import { closeDB } from './idb'
+import { closeDB, tx } from './idb'
 import { changeHolds, OfflineQueue, type QueuedRequest, type SessionInfo } from './queue'
 
 interface Call {
@@ -61,6 +61,30 @@ describe('OfflineQueue', () => {
     expect(q.count()).toBe(0)
   })
 
+  it('replays changes a 0.4 page stored, against a server that answers problem documents', async () => {
+    const db = `test-${++n}`
+    // The rows as 0.4 wrote them (this format is what upgrades rely on).
+    await tx(db, 'queue', 'readwrite', (t) => {
+      const s = t.objectStore('queue')
+      s.add({ method: 'POST', path: '/items', body: { title: 'Milk' }, kind: 'create', title: 'Milk', key: 'k-1', userId: 'usr_1', ambiguous: true, createdAt: 1, attempts: 1 })
+      s.add({ method: 'PATCH', path: '/items/itm_b', body: { title: 'B' }, ifMatch: '"r1"', kind: 'update', itemId: 'itm_b', title: 'B', key: 'p-1', userId: 'usr_1', localRevision: 2, createdAt: 2, attempts: 0 })
+      s.add({ method: 'POST', path: '/items/itm_c/complete', kind: 'complete', itemId: 'itm_c', title: 'C', key: 'p-2', userId: 'usr_1', createdAt: 3, attempts: 0 })
+      return Promise.resolve()
+    })
+    const problem = (status: number, code: string, detail: string) => ({ status, body: { type: 'about:blank', title: 'x', status, code, detail, request_id: 'req_1' } })
+    const srv = fakeServer((c) => {
+      if (c.headers['X-CSRF-Token'] !== 'new') return problem(403, 'csrf_invalid', 'reload')
+      if (c.url.endsWith('/items')) return problem(409, 'idempotency_key_reused', 'reused')
+      if (c.method === 'PATCH') return problem(422, 'validation_failed', 'title: is too long')
+      return { status: 200, body: item('itm_c', 2) }
+    })
+    const q = queue(srv.fetch, async (force) => ({ csrf: force ? 'new' : 'old', userId: 'usr_1' }), db)
+    await q.ready
+    expect(await q.flush()).toEqual({ outcome: 'drained', applied: 1, dropped: 2, remaining: 0 })
+    expect(srv.calls[1]!.headers['Idempotency-Key']).toBe('k-1')
+    expect(await q.takeNotices()).toMatchObject([{ reason: 'rejected', title: 'B', message: 'title: is too long' }])
+  })
+
   it('keeps everything and stops at a network error, marking the attempt ambiguous', async () => {
     let up = false
     const srv = fakeServer((c) => (up ? { status: 200, body: item('itm_a', 2) } : c.method === 'GET' ? { status: 200, body: { items: [] } } : 'network'))
@@ -80,7 +104,7 @@ describe('OfflineQueue', () => {
 
   it('retries later on 5xx and 429 without dropping', async () => {
     const statuses = [503, 429, 200]
-    const srv = fakeServer((_c, i) => ({ status: statuses[i - 1]!, body: statuses[i - 1] === 200 ? item('itm_a', 2) : { error: { message: 'busy' } } }))
+    const srv = fakeServer((_c, i) => ({ status: statuses[i - 1]!, body: statuses[i - 1] === 200 ? item('itm_a', 2) : { detail: 'busy' } }))
     const q = queue(srv.fetch)
     await q.enqueue(complete('itm_a'))
     expect((await q.flush()).outcome).toBe('retry')
@@ -91,8 +115,8 @@ describe('OfflineQueue', () => {
 
   it('drops conflicts (412) and permanent 4xx with a notice, and carries on', async () => {
     const srv = fakeServer((c) => {
-      if (c.url.endsWith('/itm_a')) return { status: 412, body: { error: { code: 'precondition_failed', message: 'changed' } } }
-      if (c.url.endsWith('/itm_b/complete')) return { status: 404, body: { error: { code: 'not_found', message: 'Item not found.' } } }
+      if (c.url.endsWith('/itm_a')) return { status: 412, body: { code: 'precondition_failed', detail: 'changed' } }
+      if (c.url.endsWith('/itm_b/complete')) return { status: 404, body: { code: 'not_found', detail: 'Item not found.' } }
       return { status: 200, body: item('itm_c', 2) }
     })
     const q = queue(srv.fetch)
@@ -110,7 +134,7 @@ describe('OfflineQueue', () => {
   })
 
   it('stops on 401 and keeps the writes for when the user signs in again', async () => {
-    const srv = fakeServer(() => ({ status: 401, body: { error: { code: 'unauthenticated' } } }))
+    const srv = fakeServer(() => ({ status: 401, body: { code: 'unauthenticated' } }))
     const q = queue(srv.fetch)
     await q.enqueue(complete('itm_a'))
     expect((await q.flush()).outcome).toBe('signed-out')
@@ -122,7 +146,7 @@ describe('OfflineQueue', () => {
   })
 
   it('refreshes the CSRF token once when the server rejects it', async () => {
-    const srv = fakeServer((c) => (c.headers['X-CSRF-Token'] === 'new' ? { status: 200, body: item('itm_a', 2) } : { status: 403, body: { error: { code: 'csrf_invalid', message: 'reload' } } }))
+    const srv = fakeServer((c) => (c.headers['X-CSRF-Token'] === 'new' ? { status: 200, body: item('itm_a', 2) } : { status: 403, body: { code: 'csrf_invalid', detail: 'reload' } }))
     const forced: boolean[] = []
     const q = queue(srv.fetch, async (force) => {
       forced.push(force)
@@ -189,7 +213,7 @@ describe('OfflineQueue', () => {
   })
 
   it('drops a create quietly when its key was used and the item deleted since (409 idempotency_key_reused)', async () => {
-    const srv = fakeServer(() => ({ status: 409, body: { error: { code: 'idempotency_key_reused', message: 'reused' } } }))
+    const srv = fakeServer(() => ({ status: 409, body: { code: 'idempotency_key_reused', detail: 'reused' } }))
     const q = queue(srv.fetch)
     await q.enqueue({ method: 'POST', path: '/items', body: { title: 'Milk' }, kind: 'create', key: 'ck-2', title: 'Milk', userId: 'usr_1' })
     expect(await q.flush()).toMatchObject({ outcome: 'drained', applied: 0, dropped: 1, remaining: 0 })
@@ -206,7 +230,7 @@ describe('OfflineQueue', () => {
   })
 
   it('treats a 412 after an interrupted attempt as applied when the server already shows the change', async () => {
-    const srv = fakeServer((c) => (c.method === 'GET' ? { status: 200, body: item('itm_a', 3, { title: 'Renamed' }) } : { status: 412, body: { error: { message: 'changed' } } }))
+    const srv = fakeServer((c) => (c.method === 'GET' ? { status: 200, body: item('itm_a', 3, { title: 'Renamed' }) } : { status: 412, body: { detail: 'changed' } }))
     const q = queue(srv.fetch)
     await q.enqueue(patch('itm_a', { title: 'Renamed' }, '"r2"', { ambiguous: true }))
     expect(await q.flush()).toMatchObject({ applied: 1, dropped: 0 })

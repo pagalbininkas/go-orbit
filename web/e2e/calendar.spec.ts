@@ -20,7 +20,7 @@ interface Mock {
 }
 
 const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
-const err = (status: number, code: string, message: string, fields: { field: string; message: string }[] = []) => json({ error: { code, message, request_id: 'req_e2e', details: fields.length ? { fields } : undefined } }, status)
+const err = (status: number, code: string, message: string, fields: { field: string; message: string }[] = []) => json({ type: 'about:blank', status, code, detail: message, request_id: 'req_e2e', errors: fields.length ? fields : undefined }, status)
 
 const CALS = [
   { id: '/dav/home/', name: 'Home' },

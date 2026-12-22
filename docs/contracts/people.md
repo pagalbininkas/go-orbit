@@ -1,7 +1,7 @@
 # People, mentions and webhook deliveries
 
 Shapes and operations for People & Bots. Conventions are those of `core-api.md`: paths are under `/api/v1`, times
-are RFC 3339 UTC, updates need `If-Match: "r<revision>"` (or `*`), and errors use the standard envelope. The
+are RFC 3339 UTC, updates need `If-Match: "r<revision>"` (or `*`), and errors are problem documents (`core-api.md`, "Errors"). The
 receiver side (signature verification, retries) is described in `../guides/webhooks.md`.
 
 ## Person
@@ -115,8 +115,8 @@ them.
 | redeliver-webhook-delivery | `POST /webhook-deliveries/{id}/redeliver` | automations.manage | `redeliver_webhook_delivery` (write) | → 201 new delivery with the same body and `event_id`; 409 when the persona is disabled |
 | list-mentions (changed) | `GET /mentions?prefix=` | items.read | `list_mentions` (read) | see below |
 
-Validation errors are 422 `validation_failed` with `details.fields`. An invalid `when` is 422 `invalid_filter`, with
-`details.position` (UTF-16 units) as for views. A URL that is not public http(s), or that contains credentials, is
+Validation errors are 422 `validation_failed` with one entry in `errors` per field. An invalid `when` is 422 `invalid_filter`, with
+`position` (UTF-16 units) as for views. A URL that is not public http(s), or that contains credentials, is
 422 on field `url`.
 
 ### list-mentions

@@ -53,7 +53,7 @@ func (h *Pulse) Register(a *api.API) {
 
 	type createIn struct{ Body rules.RuleInput }
 	api.Register(a, api.Op{ID: "create-pulse-rule", Method: http.MethodPost, Path: "/pulse/rules", Summary: "Create a Pulse rule",
-		Description: ruleDoc + "Every expression is compiled now: an invalid one is 422 invalid_expression with details.expressions " +
+		Description: ruleDoc + "Every expression is compiled now: an invalid one is 422 invalid_expression with expressions " +
 			"[{field, message, position}] (position in UTF-16 code units). The subject must not match evt.orbit.>. Try a rule first with " +
 			"dry_run_pulse_rule.",
 		Tags: tags, Permission: auth.PermAutomate, Status: http.StatusCreated, MCP: api.MCPWrite},

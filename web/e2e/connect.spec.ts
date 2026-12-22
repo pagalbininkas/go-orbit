@@ -134,7 +134,7 @@ test('approving after a stale sign-in asks to confirm the password, then connect
   await page.route('**/api/v1/oauth/requests/*/approve', (route) => {
     if (refused) return route.continue()
     refused = true
-    return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: { code: 'reauth_required', message: 'confirm your password to continue', request_id: 'r' } }) })
+    return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'reauth_required', detail: 'confirm your password to continue', request_id: 'r' }) })
   })
   await page.getByRole('button', { name: 'Approve' }).click()
   const dialog = page.getByRole('dialog', { name: "Confirm it's you" })

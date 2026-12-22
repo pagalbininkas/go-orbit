@@ -66,7 +66,7 @@ func TestReadinessFailsOnlyForRequiredChecks(t *testing.T) {
 	}
 }
 
-func TestRequestIDAndErrorEnvelope(t *testing.T) {
+func TestRequestIDAndProblem(t *testing.T) {
 	a := newTestApp(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/nope", nil)
@@ -76,12 +76,10 @@ func TestRequestIDAndErrorEnvelope(t *testing.T) {
 		t.Fatalf("request id not propagated: %q", rec.Header().Get("X-Request-ID"))
 	}
 	var body struct {
-		Error struct {
-			Code      string `json:"code"`
-			RequestID string `json:"request_id"`
-		} `json:"error"`
+		Code      string `json:"code"`
+		RequestID string `json:"request_id"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != 404 || body.Error.Code != "not_found" || body.Error.RequestID != "client-supplied-1" {
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != 404 || body.Code != "not_found" || body.RequestID != "client-supplied-1" {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 }

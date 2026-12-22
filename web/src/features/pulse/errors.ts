@@ -9,7 +9,7 @@ import { placeInLabels, type ComposedLabels } from './labels-expr'
  * `when`, `target.expr` (the contract also says `target`) or `fields.<name>`;
  * the label rows were sent as one map literal, so a `fields.labels` position
  * is traced back to its row. Other 422s carry `details.fields: [{field,
- * location, message}]`.
+ * message}]` (ApiError builds details from the problem document).
  */
 
 const isField = (n: string): n is FieldName => (FIELD_NAMES as readonly string[]).includes(n)
@@ -39,14 +39,13 @@ export function placeIssues(issues: readonly ExprIssue[], labels: ComposedLabels
 
 interface FieldDetail {
   field?: string
-  location?: string
   message: string
 }
 
 /** placeFieldErrors puts validation_failed messages on their inputs. */
 export function placeFieldErrors(list: readonly FieldDetail[], into: DraftErrors = noErrors()): DraftErrors {
   for (const f of list) {
-    const key = (f.field ?? f.location ?? '').replace(/^body\./, '').replace(/^rule\./, '')
+    const key = (f.field ?? '').replace(/^rule\./, '')
     const msg = f.message
     if (key === 'name') into.name ??= sentence(msg)
     else if (key === 'subject') into.subject ??= sentence(msg)
@@ -69,7 +68,7 @@ export function errorsFromApi(e: unknown, labels: ComposedLabels | undefined): D
   const d = (e.details ?? {}) as { expressions?: ExprIssue[]; fields?: FieldDetail[] }
   if (e.code === 'invalid_expression' && Array.isArray(d.expressions)) return placeIssues(d.expressions, labels)
   // Event problems on a dry run belong to the event, not the rule.
-  const ruleFields = (d.fields ?? e.fields).filter((f) => !/^(?:body\.)?(?:event|event_log_id)(?:\.|$)/.test(f.field ?? f.location ?? ''))
+  const ruleFields = (d.fields ?? e.fields).filter((f) => !/^(?:event|event_log_id)(?:\.|$)/.test(f.field ?? ''))
   if (ruleFields.length) return placeFieldErrors(ruleFields)
   return undefined
 }
@@ -77,9 +76,9 @@ export function errorsFromApi(e: unknown, labels: ComposedLabels | undefined): D
 /** eventErrorFromApi pulls a dry-run complaint about the event (pasted or logged) out of an error. */
 export function eventErrorFromApi(e: unknown): string | undefined {
   if (!(e instanceof ApiError) || (e.status !== 422 && e.status !== 400)) return undefined
-  const f = ((e.details as { fields?: FieldDetail[] } | undefined)?.fields ?? e.fields).find((x) => /^(?:body\.)?(?:event|event_log_id)(?:\.|$)/.test(x.field ?? x.location ?? ''))
+  const f = ((e.details as { fields?: FieldDetail[] } | undefined)?.fields ?? e.fields).find((x) => /^(?:event|event_log_id)(?:\.|$)/.test(x.field ?? ''))
   if (!f) return undefined
-  const key = (f.field ?? f.location ?? '').replace(/^body\./, '')
+  const key = f.field ?? ''
   return `${key}: ${f.message}`
 }
 

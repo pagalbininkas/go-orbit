@@ -220,10 +220,10 @@ func decodeCursor(raw, sortKey string) (*cursor, error) {
 	d := json.NewDecoder(bytes.NewReader([]byte(s)))
 	d.UseNumber()
 	if err := d.Decode(&c); err != nil || c.ID == "" {
-		return nil, api.Invalid("invalid cursor", api.FieldError{Field: "cursor", Location: "query.cursor", Message: "malformed cursor"})
+		return nil, api.Invalid("invalid cursor", api.Field("cursor", "malformed cursor"))
 	}
 	if c.Sort != sortKey {
-		return nil, api.Invalid("the cursor belongs to a different sort order", api.FieldError{Field: "cursor", Location: "query.cursor", Message: "sort changed"})
+		return nil, api.Invalid("the cursor belongs to a different sort order", api.Field("cursor", "sort changed"))
 	}
 	switch v := c.Value.(type) {
 	case nil, string:
@@ -239,7 +239,7 @@ func decodeCursor(raw, sortKey string) (*cursor, error) {
 		c.Value = struct{}{} // objects, arrays, booleans: never produced by encodeCursor
 	}
 	if c.Value == (struct{}{}) || (c.Value == nil && !c.Null) {
-		return nil, api.Invalid("invalid cursor", api.FieldError{Field: "cursor", Location: "query.cursor", Message: "malformed cursor"})
+		return nil, api.Invalid("invalid cursor", api.Field("cursor", "malformed cursor"))
 	}
 	return &c, nil
 }
@@ -376,8 +376,8 @@ func (s *Service) List(ctx context.Context, p ListParams) ([]Item, string, error
 func filterError(err error) error {
 	var qe *query.Error
 	if errors.As(err, &qe) {
-		return api.Errorf(http.StatusUnprocessableEntity, "invalid_filter", "filter: "+qe.Message).WithDetails(map[string]any{
-			"fields": []api.FieldError{{Field: "filter", Location: "query.filter", Message: qe.Message}}, "position": qe.Position})
+		return api.Errorf(http.StatusUnprocessableEntity, "invalid_filter", "filter: "+qe.Message).
+			WithFields(api.Field("filter", qe.Message)).WithPosition(qe.Position)
 	}
 	return err
 }

@@ -1,4 +1,4 @@
-import { API_PREFIX, ApiError, csrfToken } from './client'
+import { API_PREFIX, ApiError, apiError, csrfToken } from './client'
 import type { Attachment } from './types'
 
 export interface UploadOptions {
@@ -44,16 +44,7 @@ export function uploadFile(file: File | Blob, opts: UploadOptions = {}): Promise
         resolve(data as Attachment)
         return
       }
-      const e = (data as { error?: { code?: string; message?: string; request_id?: string; details?: unknown } } | undefined)?.error
-      reject(
-        new ApiError(
-          xhr.status,
-          e?.code ?? 'error',
-          e?.message ?? `Upload failed (HTTP ${xhr.status})`,
-          e?.request_id ?? xhr.getResponseHeader('X-Request-ID') ?? undefined,
-          e?.details,
-        ),
-      )
+      reject(apiError(xhr.status, data, xhr.getResponseHeader('X-Request-ID'), 'Upload failed'))
     }
     xhr.onerror = () => reject(new ApiError(0, 'network_error', 'Orbit could not be reached. Check that the server is running and try again.'))
     xhr.onabort = () => reject(new DOMException('Upload cancelled', 'AbortError'))

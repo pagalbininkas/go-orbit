@@ -118,7 +118,7 @@ function LabelKeyForm({ base, all, footer }: { base?: LabelKey; all: LabelKey[];
     if (r.error instanceof ApiError && r.error.status === 422) {
       const se: DraftErrors = {}
       for (const f of r.error.fields) {
-        const k = (f.field ?? f.location ?? '').replace(/^body\./, '')
+        const k = f.field ?? ''
         if (k.startsWith('values')) se.values = f.message
         else if (k === 'key' || k === 'name') se[k] = f.message
       }

@@ -13,7 +13,7 @@ describe('parseStatus', () => {
   })
   it('is off for anything else', () => {
     expect(parseStatus(null)).toEqual(OAUTH_OFF)
-    expect(parseStatus({ error: { code: 'not_found' } })).toEqual(OAUTH_OFF)
+    expect(parseStatus({ code: 'not_found' })).toEqual(OAUTH_OFF)
     expect(parseStatus('x')).toEqual(OAUTH_OFF)
   })
 })

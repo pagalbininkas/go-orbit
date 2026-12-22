@@ -85,7 +85,7 @@ func (h *Handlers) limits() *oauthLimits {
 // endpoints to the root router. They are plain handlers: the authorization
 // endpoint is a browser navigation, and the token and revocation endpoints
 // speak the OAuth wire format (form-encoded requests, RFC 6749 error
-// bodies) rather than Orbit's error envelope.
+// bodies) rather than Orbit's problem documents.
 func (h *Handlers) MountOAuthRoutes(r chi.Router) {
 	r.Get("/oauth/authorize", h.oauthAuthorize)
 	r.Post("/oauth/token", h.oauthToken)

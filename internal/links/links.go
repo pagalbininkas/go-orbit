@@ -208,8 +208,7 @@ func (s *Service) Preview(ctx context.Context, in PreviewInput) (*Preview, error
 		return p, err
 	}
 	if ok, wait := s.limit.Allow("user:" + auth.FromContext(ctx).UserID); !ok {
-		return nil, api.TooMany("too many link previews; try again shortly").
-			WithDetails(map[string]any{"retry_after_seconds": int(wait.Seconds()) + 1})
+		return nil, api.TooMany("too many link previews; try again shortly").WithRetryAfter(wait)
 	}
 	return s.fetchOnce(ctx, key, u)
 }

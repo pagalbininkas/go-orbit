@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aurimasniekis/go-x/mcpserver"
+
 	"github.com/aurimasniekis/go-orbit/internal/apptest"
 	"github.com/aurimasniekis/go-orbit/internal/auth"
 	"github.com/aurimasniekis/go-orbit/internal/config"
@@ -29,13 +31,14 @@ func TestStdioMCPRecordsTheChannel(t *testing.T) {
 		return via
 	}
 
-	remote := mcp.Remote{Endpoint: e.Server.URL, Client: &http.Client{Transport: bearer{tok, http.DefaultTransport}, Timeout: 10 * time.Second}}
-	status, body, err := remote.Do(context.Background(), http.MethodPost, "/items", nil, []byte(`{"title":"From the stdio bridge"}`), http.Header{})
-	if err != nil || status != 201 {
-		t.Fatalf("create through the bridge: %d %v %s", status, err, body)
+	remote := mcp.Remote(e.Server.URL, &http.Client{Transport: bearer{tok, http.DefaultTransport}, Timeout: 10 * time.Second})
+	resp, err := remote.Do(context.Background(), mcpserver.Request{Method: http.MethodPost, Path: "/items",
+		Header: http.Header{"Content-Type": {"application/json"}}, Body: []byte(`{"title":"From the stdio bridge"}`)})
+	if err != nil || resp.Status != 201 {
+		t.Fatalf("create through the bridge: %d %v %s", resp.Status, err, resp.Body)
 	}
 	var it item
-	if err := json.Unmarshal(body, &it); err != nil {
+	if err := json.Unmarshal(resp.Body, &it); err != nil {
 		t.Fatal(err)
 	}
 	if it.Source != "mcp" || itemVia(it.ID) != "mcp" {

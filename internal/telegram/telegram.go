@@ -615,8 +615,8 @@ func attachProblem(err error) string {
 	if errors.Is(err, netpolicy.ErrTooLarge) {
 		return "too large"
 	}
-	var ae interface{ GetStatus() int }
-	if errors.As(err, &ae) && ae.GetStatus() == http.StatusRequestEntityTooLarge {
+	var ae interface{ Status() int }
+	if errors.As(err, &ae) && ae.Status() == http.StatusRequestEntityTooLarge {
 		return "too large"
 	}
 	return "download failed"

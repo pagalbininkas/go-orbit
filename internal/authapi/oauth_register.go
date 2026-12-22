@@ -22,7 +22,7 @@ const RegisterPath = "/oauth/register"
 
 // Registration serves POST /oauth/register: open registration of public
 // OAuth clients. It is a plain handler speaking the OAuth wire format (JSON
-// client metadata in, RFC 7591 errors out), not Orbit's error envelope.
+// client metadata in, RFC 7591 errors out), not Orbit's problem documents.
 type Registration struct {
 	Auth *auth.Service
 	// Enabled is mcp.enabled, mcp.oauth.enabled and

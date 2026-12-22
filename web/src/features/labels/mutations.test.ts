@@ -62,7 +62,7 @@ describe('label key writer', () => {
 
   it('puts the list back when the server refuses (412 conflict)', async () => {
     const { qc, w, names } = setup()
-    respond = () => Response.json({ error: { code: 'precondition_failed', message: 'stale' } }, { status: 412 })
+    respond = () => Response.json({ code: 'precondition_failed', detail: 'stale' }, { status: 412 })
     const r = await w.update(qc.getQueryData<LabelKey[]>(qk.labelKeys)![1]!, { key: 'urgency', name: 'Priority' })
     expect(r.ok).toBe(false)
     expect(names(labelKeysWithValuesQuery.queryKey)).toEqual(['Store', 'Urgency'])
@@ -80,7 +80,7 @@ describe('label key writer', () => {
 
   it('removes at once and restores on failure', async () => {
     const { qc, w, names } = setup()
-    respond = () => Response.json({ error: { code: 'internal', message: 'boom' } }, { status: 500 })
+    respond = () => Response.json({ code: 'internal', detail: 'boom' }, { status: 500 })
     const p = w.remove(qc.getQueryData<LabelKey[]>(qk.labelKeys)![0]!)
     expect(names()).toEqual(['Urgency'])
     expect(await p).toBe(false)

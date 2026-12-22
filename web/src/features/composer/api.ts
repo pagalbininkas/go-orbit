@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
-import { API_PREFIX, api, ApiError, csrfToken } from '@/lib/api/client'
+import { API_PREFIX, api, ApiError, apiError, csrfToken } from '@/lib/api/client'
 import type { components } from '@/lib/api/schema.gen'
 import { randomKey } from '@/lib/offline/items'
 
@@ -84,8 +84,7 @@ export function uploadFile(file: File, onProgress?: (fraction: number) => void):
         resolve(data as Attachment)
         return
       }
-      const e = (data as { error?: { code?: string; message?: string; request_id?: string; details?: unknown } } | undefined)?.error
-      reject(new ApiError(xhr.status, e?.code ?? 'error', e?.message ?? `Upload failed (HTTP ${xhr.status})`, e?.request_id, e?.details))
+      reject(apiError(xhr.status, data, xhr.getResponseHeader('X-Request-ID'), 'Upload failed'))
     }
     xhr.onerror = () => reject(new ApiError(0, 'network_error', 'The upload did not reach Orbit. Check the connection and try again.'))
     xhr.onabort = () => reject(new DOMException('Upload cancelled', 'AbortError'))

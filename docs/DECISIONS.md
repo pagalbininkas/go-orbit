@@ -63,6 +63,18 @@ that registry. A tool call is dispatched in-process through the same router as a
 same code. A test fails when an operation has no MCP class.
 **Rejected.** A hand-written MCP server beside the API, which drifts.
 
+### Errors are problem documents
+**Decision.** Every API error is `application/problem+json` with a stable `code`, `detail`, `errors` and Orbit's own
+members (`request_id`, `position`, `expressions`, `current_etag`, `retry_after_seconds`) at the top level, whoever
+raises it: an operation, huma, the router, the middleware or a plain handler. `api.Error` holds the status itself, so
+go-x never maps a code to another status. MCP tool errors keep their own shape,
+`{"error":{code,message,status,details,request_id}}`.
+**Why.** It is the standard format and go-x builds it. Assistants read tool results, not HTTP bodies, so nothing is
+gained by changing those.
+**Rejected.** `humakit.Install`, which turns malformed JSON into 422 and an unavailable dependency into 500. Sending the
+old envelope beside every problem: only `csrf_invalid` has it, because an old web UI tab drops a queued offline change
+when it cannot read that code.
+
 ### Assistant-shaped tools are ordinary operations
 **Decision.** `capture`, `find_items` and `attach` are API operations with friendly tool names, not separate
 hand-written tools.

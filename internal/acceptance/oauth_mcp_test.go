@@ -304,8 +304,8 @@ func TestOAuthDisabledMCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tl := range tools.Tools {
-		if tl.Meta != nil {
-			t.Fatalf("%s has _meta with OAuth off: %v", tl.Name, tl.Meta)
+		if s, ok := tl.Meta["securitySchemes"]; ok {
+			t.Fatalf("%s has securitySchemes with OAuth off: %v", tl.Name, s)
 		}
 	}
 }

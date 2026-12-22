@@ -68,7 +68,7 @@ func (in IdempotencyHeader) options(op string, body any) (items.CreateOptions, e
 	for _, r := range k {
 		if r < 0x21 || r > 0x7e {
 			return items.CreateOptions{}, api.Invalid("invalid Idempotency-Key header",
-				api.FieldError{Location: "header.Idempotency-Key", Message: "must be 1-255 printable ASCII characters without spaces"})
+				api.Field("header.Idempotency-Key", "must be 1-255 printable ASCII characters without spaces"))
 		}
 	}
 	b, err := json.Marshal(body)
@@ -126,7 +126,7 @@ func (h *Items) Register(a *api.API) {
 			}
 			if in.View != "" && in.Folder != "" {
 				return nil, api.Invalid("view and folder cannot be combined",
-					api.FieldError{Field: "folder", Location: "query.folder", Message: "use either view or folder"})
+					api.Field("folder", "use either view or folder"))
 			}
 			if in.Folder != "" {
 				filters, err := h.Views.FolderFilters(ctx, in.Folder)

@@ -305,7 +305,7 @@ them to `url`, or to `url/<file name>`. The `Content-Type` header is used only w
 An `Authorization` header is ignored.
 
 On success the reply (201) is the stored attachment: its `id`, `filename`, `mime_type` (sniffed from the content),
-`size_bytes` and `thumb_url` (null when there is no thumbnail). A refused upload returns the error envelope as JSON;
+`size_bytes` and `thumb_url` (null when there is no thumbnail). A refused upload returns the API's error (a problem document) as JSON;
 with the `curl` command, curl prints it and exits non-zero.
 
 - **One request.** The first request that presents the link uses it up, whatever the outcome. A refused upload cannot

@@ -1,13 +1,11 @@
 /**
  * Minimal fetch wrapper for the Orbit API. It sends the CSRF
  * token on state-changing requests, optional If-Match revisions, and turns
- * the error envelope into ApiError.
+ * problem documents into ApiError.
  */
-export interface FieldError {
-  field?: string
-  location?: string
-  message: string
-}
+import { parseProblem, type FieldError } from './problem'
+
+export type { FieldError }
 
 export class ApiError extends Error {
   status: number
@@ -30,11 +28,16 @@ export class ApiError extends Error {
   fieldErrors(): Record<string, string> {
     const out: Record<string, string> = {}
     for (const f of this.fields) {
-      const key = f.field ?? f.location?.replace(/^body\./, '')
-      if (key && !out[key]) out[key] = f.message
+      if (f.field && !out[f.field]) out[f.field] = f.message
     }
     return out
   }
+}
+
+/** apiError is the ApiError for an error answer; `fallback` is the message when the body has none. */
+export function apiError(status: number, body: unknown, requestId: string | null, fallback: string): ApiError {
+  const p = parseProblem(body)
+  return new ApiError(status, p.code ?? 'error', p.detail ?? `${fallback} (HTTP ${status})`, p.request_id ?? requestId ?? undefined, p.details)
 }
 
 let csrf = ''
@@ -121,8 +124,7 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
   const text = await res.text()
   const data = text ? safeJSON(text) : undefined
   if (!res.ok) {
-    const e = (data as { error?: { code?: string; message?: string; request_id?: string; details?: unknown } } | undefined)?.error
-    throw new ApiError(res.status, e?.code ?? 'error', e?.message ?? `Request failed (HTTP ${res.status})`, e?.request_id ?? res.headers.get('X-Request-ID') ?? undefined, e?.details)
+    throw apiError(res.status, data, res.headers.get('X-Request-ID'), 'Request failed')
   }
   const etag = res.headers.get('ETag')
   if (etag && data && typeof data === 'object' && !Array.isArray(data)) {

@@ -34,7 +34,7 @@ func RequestID(next http.Handler) http.Handler {
 	}))
 }
 
-// Recoverer converts panics into a redacted 500 envelope. When the response
+// Recoverer converts panics into a redacted 500 problem. When the response
 // has already started, the connection is dropped instead.
 func Recoverer(log *slog.Logger) func(http.Handler) http.Handler {
 	return httpmw.Recover(httpLogger(log, "http.panic"), func(w http.ResponseWriter, r *http.Request, _ int) {

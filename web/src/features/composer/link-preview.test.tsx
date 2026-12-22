@@ -35,7 +35,7 @@ describe('fetchLinkPreview', () => {
 
   it('stops asking while rate limited, for as long as the server says', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
-    respond = () => Response.json({ error: { code: 'rate_limited', message: 'slow down', details: { retry_after_seconds: 30 } } }, { status: 429 })
+    respond = () => Response.json({ code: 'rate_limited', detail: 'slow down', retry_after_seconds: 30 }, { status: 429 })
     expect(await fetchLinkPreview('https://example.com/a')).toBeNull()
     expect(previewsPaused()).toBe(true)
     expect(await fetchLinkPreview('https://example.com/b')).toBeNull()
@@ -45,7 +45,7 @@ describe('fetchLinkPreview', () => {
   })
 
   it('stops asking for good when the server has previews off', async () => {
-    respond = () => Response.json({ error: { code: 'link_previews_disabled', message: 'off' } }, { status: 404 })
+    respond = () => Response.json({ code: 'link_previews_disabled', detail: 'off' }, { status: 404 })
     expect(await fetchLinkPreview('https://example.com/a')).toBeNull()
     expect(await fetchLinkPreview('https://example.com/b')).toBeNull()
     expect(calls).toHaveLength(1)
