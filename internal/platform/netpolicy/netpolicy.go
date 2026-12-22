@@ -114,6 +114,9 @@ func (p Policy) CheckAddr(ip netip.Addr) error {
 	if ip.Zone() != "" {
 		return fmt.Errorf("%w: interface-scoped (zoned) address", ErrBlockedAddress)
 	}
+	// An IPv4-mapped address is judged as the IPv4 address it carries. Left as
+	// it is, a listed ::/0 would match its IPv6 form and open it.
+	ip = ip.Unmap()
 	// An IPv6 address that carries a non-public IPv4 address is allowed only
 	// when that IPv4 address is listed. go-x would also open it for a listed
 	// IPv6 range such as ::/0.

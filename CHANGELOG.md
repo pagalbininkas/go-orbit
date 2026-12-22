@@ -29,6 +29,9 @@ recovery codes keep working.
   IPv4 address.
 - Webhook delivery errors give one generic reason for a blocked address.
 - Responses to requests to user-supplied addresses may have at most 64 KiB of headers.
+- More cloud metadata addresses (`fd20:ce::254`, `fd00:42::42`, `fd00:c1::a9fe:a9fe`) stay blocked even when a listed
+  range contains them.
+- Special-purpose ranges inside `2000::/3` (`3fff::/20`, `2001:2::/48`) and `192.88.99.0/24` are refused by default.
 
 ## 0.4.1 - 2026-12-20
 

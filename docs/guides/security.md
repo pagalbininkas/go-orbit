@@ -242,7 +242,8 @@ calendar:
   `64:ff9b:1::/48`, 6to4 `2002::/16`, IPv4-compatible `::/96`, Teredo `2001::/32`) are allowed only when the IPv4
   address they carry is in a listed range. Listing the IPv6 range, or `::/0`, does not open them.
 - Teredo and IPv6 addresses outside `2000::/3` are refused unless listed; NAT64 (`64:ff9b::/96`) of a public IPv4
-  address is allowed.
+  address is allowed. Local-use NAT64 in the `/48` layout (`64:ff9b:1::/48`, for example `64:ff9b:1:a00:0:100:808:808`)
+  is refused by default and allowed when `::/0` is listed.
 - A listed range never opens multicast, `0.0.0.0/8`, `240.0.0.0/4` or unspecified addresses.
 - **Link-local and cloud metadata addresses stay blocked even when a listed range contains them**:
   `169.254.0.0/16`, `fe80::/10` and the metadata addresses of the large clouds.
