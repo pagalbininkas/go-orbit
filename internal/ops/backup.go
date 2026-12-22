@@ -19,8 +19,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/aurimasniekis/go-orbit/internal/store"
@@ -45,21 +43,8 @@ type Manifest struct {
 	Blobs *BlobManifest `json:"blobs,omitempty"`
 }
 
-// openSQLite opens the file that sqlitedb opens for path: the absolute plain
-// path, character for character. It is passed as an escaped URI because query
-// parameters such as mode=ro need one; unescaped, SQLite would cut the name at
-// "?" or "#" and decode %xx.
-func openSQLite(path, query string) (*sql.DB, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return nil, err
-	}
-	name := strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23").Replace(abs)
-	return sql.Open("sqlite", "file:"+name+"?"+query)
-}
-
 func openRO(path string) (*sql.DB, error) {
-	return openSQLite(path, "mode=ro&_pragma=busy_timeout(10000)")
+	return store.OpenFile(path, "mode=ro&_pragma=busy_timeout(10000)")
 }
 
 // Backup writes a consistent snapshot of the database at src to dst and a
@@ -71,7 +56,7 @@ func Backup(ctx context.Context, src, dst, serverVersion string) (*Manifest, err
 	if err := store.CreatePrivate(dst); err != nil {
 		return nil, fmt.Errorf("backup target %s: %w", dst, err)
 	}
-	db, err := openSQLite(src, "_pragma=busy_timeout(10000)")
+	db, err := store.OpenFile(src, "_pragma=busy_timeout(10000)")
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +190,7 @@ func assertNotInUse(path string) error {
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	db, err := openSQLite(path, "_pragma=busy_timeout(0)")
+	db, err := store.OpenFile(path, "_pragma=busy_timeout(0)")
 	if err != nil {
 		return err
 	}

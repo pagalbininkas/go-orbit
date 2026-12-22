@@ -47,6 +47,9 @@ const adminUsage = `Usage: orbit admin <command> [flags]
   oauth-client list|create|update|rotate-secret|delete [flags]
       Manage OAuth clients for MCP apps; see orbit admin oauth-client --help.
 
+Admin commands create a new database but never upgrade an existing one: after
+moving to a new version, start the server or run orbit migrate first.
+
 Common flags (--config, --set, …) are accepted by every admin command.
 `
 
@@ -87,7 +90,7 @@ func cmdAdmin(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	ctx := audit.WithVia(auth.WithPrincipal(context.Background(), auth.System), "cli")
-	a, err := app.New(ctx, l.cfg, appOptions(l))
+	a, err := app.New(ctx, l.cfg, adminOptions(l))
 	if err != nil {
 		return err
 	}
@@ -155,6 +158,14 @@ func cmdAdmin(args []string, stdout, stderr io.Writer) error {
 		return nil
 	}
 	return fmt.Errorf("admin: unknown subcommand %q", sub)
+}
+
+// adminOptions are for the admin commands, which run beside a server: they
+// never upgrade its database.
+func adminOptions(l *loaded) app.Options {
+	o := appOptions(l)
+	o.NoUpgrade = true
+	return o
 }
 
 func grantSummary(t *auth.Token) string {

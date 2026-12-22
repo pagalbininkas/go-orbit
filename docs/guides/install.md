@@ -43,7 +43,8 @@ file. Set the environment variable or the `*_file` key. See [configuration.md](c
 ORBIT_ADMIN_PASSWORD='…' orbit admin bootstrap --username you --display-name "Your Name"
 ```
 
-The command applies migrations, creates the user and prints the sign-in address. It refuses when any user exists.
+On a new installation the command creates the database, then the user, and prints the sign-in address. It refuses when
+any user exists.
 Without `ORBIT_ADMIN_PASSWORD` it prompts on a terminal (twice, without echo) or reads one line from standard input.
 The password is never taken from the command line.
 
@@ -56,6 +57,9 @@ orbit admin token create --username you --name terraform --root  # every adminis
 orbit admin oauth-client create --name "My assistant" --redirect-uri https://app.example.com/callback --confidential
 orbit admin oauth-client list                                    # also update, rotate-secret and delete; see --help
 ```
+
+`orbit admin` creates a new database but never upgrades an existing one. After you move to a new version, start the
+server or run `orbit migrate` first ([upgrade.md](upgrade.md)); until then these commands refuse.
 
 ## 4. Run
 
@@ -150,7 +154,9 @@ Notes:
   `-v ./telegram-token:/run/secrets/telegram:ro -e ORBIT_TELEGRAM_BOT_TOKEN_FILE=/run/secrets/telegram`.
 - The image has a health check: `orbit healthcheck` probes `http://127.0.0.1:9090/readyz` inside the container.
 - The image has no shell. Run one-off commands as a new container on the same volume, as with `admin bootstrap`
-  above.
+  above, and with the server's configuration and image. An `admin` command from a newer image does not upgrade the
+  database: if the upgrade is still to do, it refuses until the new version has started or `migrate` has run
+  ([upgrade.md](upgrade.md)).
 
 ## Reverse proxy with TLS
 

@@ -53,6 +53,11 @@ type Options struct {
 	OAuthMetadataRootCAs *x509.CertPool
 	// SQLite adds options for the database handle (tests inject busy commits).
 	SQLite []sqlitedb.Option
+	// NoUpgrade leaves upgrading an existing database to serve and migrate,
+	// for commands that may run beside a server: New refuses one with pending
+	// migrations or with secrets to seal and no keys yet, both with
+	// store.ErrUpgradeNeeded, and does not re-seal or VACUUM.
+	NoUpgrade bool
 
 	// beforeVacuum, if set, runs before a due VACUUM; an error stops the
 	// start there (tests only).
@@ -114,7 +119,7 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	}
 	db, err := store.Open(ctx, store.Options{
 		Path: cfg.Database.Path, Migrations: migrations.Main(),
-		BackupBeforeMigrate: cfg.Database.BackupBeforeMigrate, Log: o.Log, SQLite: o.SQLite,
+		BackupBeforeMigrate: cfg.Database.BackupBeforeMigrate, NoUpgrade: o.NoUpgrade, Log: o.Log, SQLite: o.SQLite,
 	})
 	if err != nil {
 		return nil, err
@@ -122,7 +127,7 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	a := &App{Cfg: cfg, Log: o.Log, Metrics: obs.NewMetrics(o.Version), DB: db, Clock: o.Clock, Version: o.Version, outbound: newOutboundPolicies(o.FetchPolicy, &cfg), beforeVacuum: o.beforeVacuum}
 	a.health = health.New(health.WithTimeout(3*time.Second), health.WithLogger(o.Log))
 	a.AddReadiness(ReadinessCheck{Name: "database", Required: true, Check: db.Ping})
-	if a.box, err = a.openSecrets(ctx); err != nil {
+	if a.box, err = a.openSecrets(ctx, o.NoUpgrade); err != nil {
 		db.Close()
 		return nil, err
 	}

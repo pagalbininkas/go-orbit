@@ -80,7 +80,7 @@ func cmdAdminOAuthClient(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	ctx := audit.WithVia(auth.WithPrincipal(context.Background(), auth.System), "cli")
-	a, err := app.New(ctx, l.cfg, appOptions(l))
+	a, err := app.New(ctx, l.cfg, adminOptions(l))
 	if err != nil {
 		return err
 	}

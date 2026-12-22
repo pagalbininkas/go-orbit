@@ -59,7 +59,10 @@ func (a *App) secretKey(inUse bool) ([]byte, error) {
 // anything is written, the key must open at
 // least one of the old sealed values: with a wrong key the keyring would be
 // bound to it and the old values lost to the right one.
-func (a *App) openSecrets(ctx context.Context) (*secretbox.Box, error) {
+//
+// With noUpgrade, a database that still needs its first keys for old values is
+// refused, and whatever else is left to seal or VACUUM stays for the server.
+func (a *App) openSecrets(ctx context.Context, noUpgrade bool) (*secretbox.Box, error) {
 	if err := sqlkeystore.Verify(ctx, a.DB.SQLite()); err != nil {
 		return nil, err
 	}
@@ -70,6 +73,9 @@ func (a *App) openSecrets(ctx context.Context) (*secretbox.Box, error) {
 	old, err := unsealed(ctx, a.DB.R)
 	if err != nil {
 		return nil, err
+	}
+	if noUpgrade && keys == 0 && len(old) > 0 {
+		return nil, fmt.Errorf("database %s: %w", filepath.Base(a.DB.Path()), store.ErrUpgradeNeeded)
 	}
 	sealed := 0
 	for _, v := range old {
@@ -101,6 +107,9 @@ func (a *App) openSecrets(ctx context.Context) (*secretbox.Box, error) {
 	}
 	if err != nil {
 		return nil, err
+	}
+	if noUpgrade {
+		return box, nil
 	}
 	if len(old) > 0 {
 		if err := a.reseal(ctx, legacy, box); err != nil {

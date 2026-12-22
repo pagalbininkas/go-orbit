@@ -90,6 +90,10 @@ the new version works.
 
 ### Fixes
 
+- `orbit admin` no longer upgrades an existing database: with migrations pending, or secrets of 0.4 and older not yet
+  sealed, it refuses and changes nothing, so a command from a newer version cannot break a server that still runs. It
+  leaves re-sealing and the `VACUUM` to `serve` and `migrate`. Orbit 0.4.1 and older hold no database lock: stop them
+  yourself before you run `serve` or `migrate`.
 - `orbit restore` no longer replaces the database under a running server that happens to be idle. `serve` and
   `demo` now hold a lock on `<database.path>.lock`, and `restore` and `migrate` refuse while it is held. A second
   server on the same database refuses to start.

@@ -13,9 +13,27 @@ are the same for both.
 5. Start it. `orbit serve` applies pending database migrations before it listens. Check `/readyz` on the management
    listener, or run `orbit healthcheck`.
 
+Nothing answers, `/healthz` and `/readyz` included, until a long first start is finished (the backup copy, the
+migrations and, from 0.4 and older, the `VACUUM`), so give an orchestrator that restarts unhealthy containers enough
+time.
+
 To apply migrations as a separate step, for example in a deployment job, run `orbit migrate`. It applies what is
 pending and exits. It takes the same configuration as `serve` (`--config`, `--set`, `ORBIT_*`). Stop the server
-first: `orbit migrate` refuses while one is running on the database.
+first: `orbit migrate` refuses while one is running on the database. **Orbit 0.4.1 and older hold no lock that says so:
+stop such a server yourself before you run `serve` or `migrate` of the new version**, or they upgrade the database
+under it.
+
+With the Docker image, run it as a new container on the server's volume, with the same configuration (the names are
+those of [install.md](install.md#docker)):
+
+```shell
+docker stop orbit
+docker run --rm -v orbit-data:/data ghcr.io/aurimasniekis/orbit:dev migrate
+```
+
+`orbit admin` never upgrades an existing database. While migrations are pending, or the secrets of 0.4 and older are
+not sealed yet, every `admin` command refuses and leaves the database as it is: upgrade with `serve` or `migrate` first.
+This also holds for an `admin` command run in a new container from a newer image.
 
 ## What migrations do
 

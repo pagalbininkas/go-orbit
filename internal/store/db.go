@@ -52,6 +52,9 @@ type Options struct {
 	// BackupBeforeMigrate writes <path>.pre-<version>.bak before applying
 	// pending migrations to an existing database.
 	BackupBeforeMigrate bool
+	// NoUpgrade refuses, with ErrUpgradeNeeded and without changing it, a
+	// database that has pending migrations. A new database is still created.
+	NoUpgrade bool
 	// SQLite adds options for the database handle (tests inject busy commits).
 	SQLite []sqlitedb.Option
 }
@@ -63,6 +66,11 @@ func Open(ctx context.Context, o Options) (*DB, error) {
 	}
 	if o.Readers <= 0 {
 		o.Readers = 4
+	}
+	if o.NoUpgrade && o.Migrations != nil {
+		if err := checkUpgraded(ctx, o.Path, o.Migrations); err != nil {
+			return nil, err
+		}
 	}
 	// Page cache and auto-vacuum stay at SQLite's own defaults, which Orbit's
 	// databases have always used.
