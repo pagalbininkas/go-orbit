@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -10,6 +11,8 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/platform/ids"
 	"github.com/aurimasniekis/go-x/jobs"
 )
+
+var errJobPanicked = errors.New("job panicked")
 
 // Job is a periodic background task.
 type Job struct {
@@ -35,7 +38,7 @@ func (a *App) startJobs(ctx context.Context) <-chan struct{} {
 		}
 		opts := []jobs.PeriodicOption{jobs.PeriodicClock(a.Clock), jobs.OnPanic(func(name string, v any, stack []byte) {
 			a.Log.ErrorContext(ctx, "job.panicked", "job", name, "panic", v, "stack", string(stack))
-			a.Metrics.Jobs.WithLabelValues(name, "error").Inc()
+			a.Metrics.JobRun(name, 0, errJobPanicked)
 		})}
 		if j.RunAtStart {
 			opts = append(opts, jobs.RunImmediately())
@@ -69,14 +72,12 @@ func (a *App) runJob(ctx context.Context, j Job) {
 	ctx = obs.WithJob(ctx, j.Name, ids.New(ids.Job))
 	start := time.Now()
 	err := j.Run(ctx)
-	outcome := "ok"
 	if err != nil {
-		outcome = "error"
-		if ctx.Err() != nil {
-			outcome = "cancelled"
-		}
 		a.Log.WarnContext(ctx, "job.failed", "err", err)
+		if ctx.Err() != nil {
+			// Stopped by shutdown: counted as canceled, not as a failure.
+			err = ctx.Err()
+		}
 	}
-	a.Metrics.Jobs.WithLabelValues(j.Name, outcome).Inc()
-	a.Metrics.JobDuration.WithLabelValues(j.Name).Observe(time.Since(start).Seconds())
+	a.Metrics.JobRun(j.Name, time.Since(start), err)
 }

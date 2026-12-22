@@ -7,16 +7,13 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/aurimasniekis/go-orbit/internal/api"
 	"github.com/aurimasniekis/go-orbit/internal/audit"
@@ -31,6 +28,9 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/webui"
 	"github.com/aurimasniekis/go-orbit/migrations"
 	"github.com/aurimasniekis/go-x/clock"
+	"github.com/aurimasniekis/go-x/health"
+	"github.com/aurimasniekis/go-x/httpmw"
+	"github.com/aurimasniekis/go-x/httpserver"
 	"github.com/aurimasniekis/go-x/sqlitedb"
 )
 
@@ -72,7 +72,8 @@ type App struct {
 	// PulseSink overrides the Pulse connection (tests).
 	PulseSink events.Sink
 
-	ready     atomic.Bool
+	health *health.Checker
+	// readiness mirrors the checks in health, for pulseStatus.
 	readiness []ReadinessCheck
 	jobs      []Job
 	handler   http.Handler
@@ -108,13 +109,15 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 		return nil, err
 	}
 	a := &App{Cfg: cfg, Log: o.Log, Metrics: obs.NewMetrics(o.Version), DB: db, Clock: o.Clock, Version: o.Version, outbound: newOutboundPolicies(o.FetchPolicy, &cfg)}
-	a.readiness = append(a.readiness, ReadinessCheck{Name: "database", Required: true, Check: db.Ping})
+	a.health = health.New(health.WithTimeout(3*time.Second), health.WithLogger(o.Log))
+	a.AddReadiness(ReadinessCheck{Name: "database", Required: true, Check: db.Ping})
 	if err := a.wire(o); err != nil {
 		db.Close()
 		return nil, err
 	}
 	a.handler = a.buildHandler()
-	a.ready.Store(true)
+	a.health.MarkReady()
+	a.Metrics.SetReady(true)
 	return a, nil
 }
 
@@ -137,7 +140,7 @@ func (a *App) buildHandler() http.Handler {
 		a.mountManagement(r)
 	}
 	r.Route(api.Prefix, func(r chi.Router) {
-		r.Use(api.NoStore, api.MaxBodyFunc(func(r *http.Request) int64 { return a.Svc.bodyLimit(r, a.Cfg.HTTP.MaxBodyBytes) }), a.Auth.Middleware)
+		r.Use(httpmw.NoStore(), api.MaxBodyFunc(func(r *http.Request) int64 { return a.Svc.bodyLimit(r, a.Cfg.HTTP.MaxBodyBytes) }), a.Auth.Middleware)
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) { api.WriteError(w, r, api.NotFound("endpoint")) })
 		r.Get("/version", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]string{"version": a.Version, "api": api.Version})
@@ -216,43 +219,16 @@ func (a *App) ManagementHandler() http.Handler {
 }
 
 func (a *App) mountManagement(r chi.Router) {
-	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	})
-	r.Get("/readyz", a.handleReady)
-	r.Handle("/metrics", promhttp.HandlerFor(a.Metrics.Registry, promhttp.HandlerOpts{}))
+	r.Get("/healthz", a.health.Liveness().ServeHTTP)
+	r.Get("/readyz", a.health.Readiness().ServeHTTP)
+	r.Handle("/metrics", a.Metrics.Handler())
 }
 
-type readyBody struct {
-	Status string            `json:"status"`
-	Checks map[string]string `json:"checks"`
+// AddReadiness registers a readiness check. The name is public and unique.
+func (a *App) AddReadiness(c ReadinessCheck) {
+	a.readiness = append(a.readiness, c)
+	a.health.MustAdd(health.Check{Name: c.Name, Required: c.Required, Func: c.Check})
 }
-
-func (a *App) handleReady(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-	defer cancel()
-	body := readyBody{Status: "ready", Checks: map[string]string{}}
-	status := http.StatusOK
-	if !a.ready.Load() {
-		body.Status, status = "shutting_down", http.StatusServiceUnavailable
-	}
-	for _, c := range a.readiness {
-		if err := c.Check(ctx); err != nil {
-			if c.Required {
-				body.Checks[c.Name] = "failed"
-				body.Status, status = "not_ready", http.StatusServiceUnavailable
-			} else {
-				body.Checks[c.Name] = "degraded"
-			}
-			continue
-		}
-		body.Checks[c.Name] = "ok"
-	}
-	writeJSON(w, status, body)
-}
-
-// AddReadiness registers a readiness check.
-func (a *App) AddReadiness(c ReadinessCheck) { a.readiness = append(a.readiness, c) }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -260,65 +236,88 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// Run serves until ctx is cancelled, then shuts down gracefully.
+// Run serves until ctx is cancelled, then shuts down gracefully: not ready,
+// drain HTTP (long-lived streams end as draining starts), stop jobs. The
+// caller closes the database.
 func (a *App) Run(ctx context.Context) error {
+	beginShutdown := sync.OnceFunc(func() {
+		a.health.MarkStopping()
+		a.Metrics.SetReady(false)
+		a.Log.Info("shutdown.start")
+	})
+	group := &httpserver.Group{ShutdownTimeout: a.Cfg.HTTP.ShutdownTimeout}
+	names := []string{"http"}
 	servers := []*http.Server{a.server(a.Cfg.HTTP.Listen, a.Handler())}
 	if a.Cfg.HTTP.ManagementListen != "" {
+		names = append(names, "management")
 		servers = append(servers, a.server(a.Cfg.HTTP.ManagementListen, a.ManagementHandler()))
 	}
 	a.warnOAuthProxies()
-	errc := make(chan error, len(servers))
-	for _, s := range servers {
+	for i, s := range servers {
+		// Also when a server fails and the group shuts the others down.
+		s.RegisterOnShutdown(beginShutdown)
 		for _, f := range a.onShutdown {
 			s.RegisterOnShutdown(f)
 		}
-		ln, err := net.Listen("tcp", s.Addr)
-		if err != nil {
-			for _, o := range servers {
-				_ = o.Close()
-			}
-			return fmt.Errorf("listen %s: %w", s.Addr, err)
-		}
-		a.Log.Info("http.listen", "addr", ln.Addr().String())
-		go func() {
-			if err := s.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				errc <- err
-			}
-		}()
+		group.Add(names[i], s)
+	}
+	if err := group.Listen(context.WithoutCancel(ctx)); err != nil {
+		return err
+	}
+	for _, name := range names {
+		a.Log.Info("http.listen", "addr", group.Addr(name).String())
 	}
 	bg, stopBG := context.WithCancel(context.WithoutCancel(ctx))
 	jobsDone := a.startJobs(bg)
-	var runErr error
-	select {
-	case <-ctx.Done():
-	case runErr = <-errc:
-	}
-	a.ready.Store(false)
-	a.Log.Info("shutdown.start")
-	sctx, cancel := context.WithTimeout(context.Background(), a.Cfg.HTTP.ShutdownTimeout)
-	defer cancel()
-	for _, s := range servers {
-		if err := s.Shutdown(sctx); err != nil {
-			a.Log.Warn("shutdown.http", "err", err)
-		}
-	}
+
+	// The group starts draining only after the app reports not ready.
+	serving, stopServing := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopServing()
+	stop := context.AfterFunc(ctx, func() {
+		beginShutdown()
+		stopServing()
+	})
+	defer stop()
+	err := group.Run(serving)
+	beginShutdown()
 	stopBG()
 	<-jobsDone
 	a.Log.Info("shutdown.done")
-	return runErr
+	return a.serveFailure(err)
 }
 
+// serveFailure returns the serve errors in the group's result; a shutdown that
+// ran out of time is only logged.
+func (a *App) serveFailure(err error) error {
+	errs := []error{err}
+	if j, ok := err.(interface{ Unwrap() []error }); ok { //nolint:errorlint // splitting errors.Join
+		errs = j.Unwrap()
+	}
+	var failed []error
+	for _, e := range errs {
+		var se *httpserver.ServerError
+		if errors.As(e, &se) && se.Op == httpserver.OpShutdown {
+			a.Log.Warn("shutdown.http", "err", e)
+			continue
+		}
+		failed = append(failed, e)
+	}
+	return errors.Join(failed...)
+}
+
+// server builds a listener's server. The timeouts are validated as positive,
+// so none of them takes an httpserver default. Uploads and the change stream
+// move their own deadlines.
 func (a *App) server(addr string, h http.Handler) *http.Server {
-	return &http.Server{
+	return httpserver.New(h, httpserver.Config{
 		Addr:              addr,
-		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       a.Cfg.HTTP.ReadTimeout,
 		WriteTimeout:      a.Cfg.HTTP.WriteTimeout,
 		IdleTimeout:       a.Cfg.HTTP.IdleTimeout,
 		MaxHeaderBytes:    64 << 10,
-		ErrorLog:          slog.NewLogLogger(a.Log.Handler(), slog.LevelWarn),
-	}
+		Logger:            a.Log,
+	})
 }
 
 // summary is the non-secret configuration summary exposed to MCP clients.

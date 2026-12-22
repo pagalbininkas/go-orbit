@@ -76,11 +76,11 @@ func TestJobsRunOnTheClock(t *testing.T) {
 	a.ManagementHandler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	var runs []string
 	for line := range strings.Lines(w.Body.String()) {
-		if strings.Contains(line, `job="test.early"`) && strings.Contains(line, "outcome=") {
+		if strings.Contains(line, `job="test.early"`) && strings.Contains(line, "result=") {
 			runs = append(runs, strings.TrimSpace(line))
 		}
 	}
-	if got := strings.Join(runs, "\n"); len(runs) != 2 || !strings.Contains(got, `outcome="error"} 2`) || !strings.Contains(got, `outcome="ok"} 1`) {
+	if got := strings.Join(runs, "\n"); len(runs) != 2 || !strings.Contains(got, `result="error"} 2`) || !strings.Contains(got, `result="ok"} 1`) {
 		t.Errorf("metrics:\n%s", got)
 	}
 }

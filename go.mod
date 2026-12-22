@@ -10,8 +10,12 @@ require (
 	github.com/aurimasniekis/go-x/backoff v0.2.0
 	github.com/aurimasniekis/go-x/cli v0.2.1
 	github.com/aurimasniekis/go-x/clock v0.1.1
+	github.com/aurimasniekis/go-x/health v0.2.0
+	github.com/aurimasniekis/go-x/httpmw v0.2.1
+	github.com/aurimasniekis/go-x/httpserver v0.2.0
 	github.com/aurimasniekis/go-x/jobs v0.2.1
 	github.com/aurimasniekis/go-x/logger v0.2.1
+	github.com/aurimasniekis/go-x/metrics v0.2.0
 	github.com/aurimasniekis/go-x/netpolicy v0.3.2
 	github.com/aurimasniekis/go-x/ratelimit v0.3.0
 	github.com/aurimasniekis/go-x/redact v0.1.2
@@ -44,7 +48,6 @@ require (
 require (
 	github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op // indirect
 	github.com/aurimasniekis/go-x/buildinfo v0.1.0 // indirect
-	github.com/aurimasniekis/go-x/health v0.2.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect

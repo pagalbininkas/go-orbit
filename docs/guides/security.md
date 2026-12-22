@@ -302,8 +302,10 @@ permissions and disk encryption.
 
 ### Logs
 
-Structured logs (JSON by default) go to standard error. Each request line has the method, route pattern, status,
-duration and request id. The access log does not record request or response bodies.
+Structured logs (JSON by default) go to standard error. Each request line (`http.request`) has the method, the path,
+the matched route pattern, status, size, duration and request id. The access log does not record query strings,
+headers or request and response bodies. A path can hold record ids and label keys. The credentials that travel in a
+path (an upload link's token, a connection request's id) are replaced by `[REDACTED]`.
 
 Redaction is applied to every log line and to audit details: values of fields named like `token`, `secret`,
 `password`, `api_key`, `authorization` or `cookie` become `[REDACTED]`, and so does anything that
@@ -339,8 +341,8 @@ Not recorded: reads. Never written: passwords, codes, token values, signing secr
 - Pulse events carry identifiers, states, titles, labels and tags. Notes are left out unless
   `events.pulse.include_body` is true; places, file names and file contents are never included
   ([`contracts/events.md`](../contracts/events.md)).
-- Metrics are served on the management listener without authentication. Their labels are route patterns, job
-  names, tool names and outcomes, never user data. Keep the listener on loopback
+- Metrics are served on the management listener without authentication. Their labels are route patterns, status
+  classes, job names, tool names and outcomes, never user data. Keep the listener on loopback
   ([install.md](install.md#the-management-listener)).
 
 ## Browser hardening

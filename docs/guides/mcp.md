@@ -435,4 +435,6 @@ The **MCP** screen in the web UI lists connected tokens and recent activity. The
 `GET /api/v1/audit?via=mcp` (permission `audit.read`). State-changing calls are recorded; reads are not.
 An upload through a link from `create_upload` is audited twice: `upload_link.create` when the link is made, and
 `attachment.upload` with the `upload_id` when the file arrives, acting as the link's creator.
-The metric `orbit_mcp_tool_calls_total{tool,outcome}` counts calls on the management listener.
+The metric `orbit_mcp_tool_calls_total{tool,outcome}` counts calls on the management listener. Each tool call also
+runs as a request inside Orbit, so it shows in the access log and in `orbit_http_requests_total{route,method,code}`
+([metrics](install.md#metrics)).

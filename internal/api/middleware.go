@@ -1,21 +1,18 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"log/slog"
 	"net/http"
-	"regexp"
-	"runtime/debug"
-	"strconv"
-	"time"
+	"strings"
 
+	"github.com/aurimasniekis/go-x/httpmw"
 	"github.com/go-chi/chi/v5"
 
 	"github.com/aurimasniekis/go-orbit/internal/obs"
 )
-
-var reqIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{8,64}$`)
 
 // RandomID returns n random bytes hex-encoded.
 func RandomID(n int) string {
@@ -24,41 +21,68 @@ func RandomID(n int) string {
 	return hex.EncodeToString(b)
 }
 
-// RequestID assigns or propagates X-Request-ID and echoes it in the response.
+// RequestID assigns X-Request-ID, or keeps a well-formed one the client sent
+// (1 to 64 characters of A-Z, a-z, 0-9, '.', '_' and '-'), echoes it in the
+// response and puts it on every log line of the request.
 func RequestID(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id := r.Header.Get("X-Request-ID")
-		if !reqIDPattern.MatchString(id) {
-			id = "req_" + RandomID(12)
-		}
-		w.Header().Set("X-Request-ID", id)
-		next.ServeHTTP(w, r.WithContext(obs.WithRequestID(r.Context(), id)))
+	assign := httpmw.RequestID(httpmw.RequestIDConfig{
+		TrustIncoming: true,
+		New:           func() string { return "req_" + RandomID(12) },
+	})
+	return assign(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(obs.WithRequestID(r.Context(), httpmw.RequestIDFrom(r.Context()))))
+	}))
+}
+
+// Recoverer converts panics into a redacted 500 envelope. When the response
+// has already started, the connection is dropped instead.
+func Recoverer(log *slog.Logger) func(http.Handler) http.Handler {
+	return httpmw.Recover(httpLogger(log, "http.panic"), func(w http.ResponseWriter, r *http.Request, _ int) {
+		WriteError(w, r, Internal())
 	})
 }
 
-// Recoverer converts panics into a redacted 500 envelope.
-func Recoverer(log *slog.Logger) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			defer func() {
-				if v := recover(); v != nil {
-					if v == http.ErrAbortHandler { //nolint:errorlint // sentinel identity
-						panic(v)
-					}
-					msg := "panic"
-					switch t := v.(type) {
-					case error:
-						msg = t.Error()
-					case string:
-						msg = t
-					}
-					log.ErrorContext(r.Context(), "http.panic", "panic", obs.RedactString(msg), "stack", string(debug.Stack()))
-					WriteError(w, r, Internal())
-				}
-			}()
-			next.ServeHTTP(w, r)
-		})
+// httpLogger adapts log for the go-x middleware: it keeps Orbit's event name,
+// redacts secret paths and leaves request_id to the request context, which
+// already carries it.
+func httpLogger(log *slog.Logger, event string) *slog.Logger {
+	return slog.New(&httpLogHandler{Handler: log.Handler(), event: event})
+}
+
+type httpLogHandler struct {
+	slog.Handler
+	event string
+}
+
+func (h *httpLogHandler) Handle(ctx context.Context, r slog.Record) error {
+	out := slog.NewRecord(r.Time, r.Level, h.event, r.PC)
+	r.Attrs(func(a slog.Attr) bool {
+		switch a.Key {
+		case "request_id":
+			return true
+		case "path":
+			a = slog.String(a.Key, redactPath(a.Value.String()))
+		}
+		out.AddAttrs(a)
+		return true
+	})
+	return h.Handler.Handle(ctx, out)
+}
+
+// secretPaths are followed by something that must not be logged: an upload
+// link's token (and file name), an OAuth consent request id, and whatever is
+// sent below the Telegram webhook. Add here any route that puts a credential in
+// its path: the access log records paths, not only patterns.
+var secretPaths = []string{"/uploads/", "/oauth/requests/", "/telegram/webhook/"}
+
+// redactPath masks everything after a secret path marker.
+func redactPath(p string) string {
+	for _, m := range secretPaths {
+		if i := strings.Index(p, m); i >= 0 && len(p) > i+len(m) {
+			return p[:i+len(m)] + obs.Redacted
+		}
 	}
+	return p
 }
 
 // iconifyHosts are the public Iconify API hosts the browser reaches through
@@ -72,26 +96,9 @@ const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inl
 	"font-src 'self'; connect-src 'self' " + iconifyHosts + "; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 
 // SecurityHeaders sets defensive response headers for UI and API routes.
-func SecurityHeaders(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Content-Security-Policy", csp)
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("Cross-Origin-Opener-Policy", "same-origin")
-		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		next.ServeHTTP(w, r)
-	})
-}
-
-// NoStore disables caching of API responses.
-func NoStore(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		next.ServeHTTP(w, r)
-	})
-}
+var SecurityHeaders = httpmw.SecurityHeaders(httpmw.SecurityConfig{
+	CSP: func(*http.Request, string) string { return csp },
+})
 
 // MaxBody caps request bodies; individual operations may set lower limits.
 func MaxBody(n int64) func(http.Handler) http.Handler {
@@ -114,69 +121,39 @@ func MaxBodyFunc(limit func(*http.Request) int64) func(http.Handler) http.Handle
 	}
 }
 
-type statusWriter struct {
-	http.ResponseWriter
-	status int
-	bytes  int64
-}
-
-func (s *statusWriter) WriteHeader(code int) {
-	if s.status == 0 {
-		s.status = code
-	}
-	s.ResponseWriter.WriteHeader(code)
-}
-
-func (s *statusWriter) Write(b []byte) (int, error) {
-	if s.status == 0 {
-		s.status = http.StatusOK
-	}
-	n, err := s.ResponseWriter.Write(b)
-	s.bytes += int64(n)
-	return n, err
-}
-
-// Flush supports streaming handlers behind the logger.
-func (s *statusWriter) Flush() {
-	if f, ok := s.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
-}
-
-// Unwrap lets http.ResponseController reach the underlying writer.
-func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
-
 // AccessLog logs one structured line per request and records metrics by route
-// pattern (never by raw path), method and status.
+// pattern (never by raw path), method and status class.
 func AccessLog(log *slog.Logger, m *obs.Metrics) func(http.Handler) http.Handler {
+	access := httpmw.AccessLog(httpmw.AccessLogConfig{
+		Logger:     httpLogger(log, "http.request"),
+		RedactPath: redactPath,
+		Level: func(rec *httpmw.Record) slog.Level {
+			switch rec.Pattern {
+			case "/healthz", "/readyz", "/metrics":
+				return slog.LevelDebug
+			}
+			return slog.LevelInfo
+		},
+	})
 	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			start := time.Now()
-			sw := &statusWriter{ResponseWriter: w}
-			if m != nil {
-				m.HTTPInflight.Inc()
-				defer m.HTTPInflight.Dec()
-			}
-			next.ServeHTTP(sw, r)
-			route := "unmatched"
-			if rc := chi.RouteContext(r.Context()); rc != nil && rc.RoutePattern() != "" {
-				route = rc.RoutePattern()
-			}
-			status := sw.status
-			if status == 0 {
-				status = http.StatusOK
-			}
-			if m != nil {
-				m.HTTPRequests.WithLabelValues(route, r.Method, strconv.Itoa(status)).Inc()
-				m.HTTPDuration.WithLabelValues(route, r.Method).Observe(time.Since(start).Seconds())
-			}
-			lvl := slog.LevelInfo
-			if route == "/healthz" || route == "/readyz" || route == "/metrics" {
-				lvl = slog.LevelDebug
-			}
-			log.Log(r.Context(), lvl, "http.request",
-				"method", r.Method, "route", route, "status", status,
-				"duration_ms", time.Since(start).Milliseconds(), "bytes", sw.bytes)
-		})
+		h := access(routePattern(next))
+		if m == nil {
+			return h
+		}
+		return m.HTTPMiddleware(h)
 	}
+}
+
+// routePattern copies chi's route pattern to r.Pattern, which the access log
+// and the metrics read. chi sets it only on the request its handler receives,
+// which middleware in between has copied.
+func routePattern(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rc := chi.RouteContext(r.Context()); rc != nil {
+				r.Pattern = rc.RoutePattern()
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
 }

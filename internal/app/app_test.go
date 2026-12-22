@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aurimasniekis/go-x/health"
+
 	"github.com/aurimasniekis/go-orbit/internal/config"
 )
 
@@ -29,7 +31,7 @@ func TestManagementEndpoints(t *testing.T) {
 	h := a.ManagementHandler()
 	for _, tc := range []struct{ path, want string }{
 		{"/healthz", `"ok"`},
-		{"/readyz", `"database":"ok"`},
+		{"/readyz", `{"name":"database","status":"ok","required":true`},
 		{"/metrics", "orbit_build_info"},
 	} {
 		rec := httptest.NewRecorder()
@@ -51,9 +53,9 @@ func TestReadinessFailsOnlyForRequiredChecks(t *testing.T) {
 	a.AddReadiness(ReadinessCheck{Name: "fx", Check: func(context.Context) error { return context.DeadlineExceeded }})
 	rec := httptest.NewRecorder()
 	a.ManagementHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
-	var body readyBody
+	var body health.Report
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
-	if rec.Code != 200 || body.Checks["fx"] != "degraded" {
+	if rec.Code != 200 || body.Status != health.StatusDegraded || len(body.Checks) != 2 || body.Checks[1].Status != health.CheckDegraded {
 		t.Fatalf("optional failure must not fail readiness: %d %+v", rec.Code, body)
 	}
 	a.AddReadiness(ReadinessCheck{Name: "db2", Required: true, Check: func(context.Context) error { return context.Canceled }})

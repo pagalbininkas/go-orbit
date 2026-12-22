@@ -74,8 +74,9 @@ Orbit fails closed. When Pulse is disabled, or the creds or connection are missi
 can still write and dry-run rules: `POST /api/v1/pulse/rules/dry-run` with a pasted event shows what a rule would
 do before any event arrives.
 
-`/readyz` on the management listener includes a `pulse` check. A Pulse outage does not stop Orbit: events wait in
-the outbox and are published in commit order when the connection returns. The metrics are
+`/readyz` on the management listener includes a `pulse` check, `degraded` while the last publish failed
+([install.md](install.md#readyz)). A Pulse outage does not stop Orbit: events wait in the outbox and are published in
+commit order when the connection returns. The metrics are
 `orbit_events_published_total{outcome}`, `orbit_events_pending` and `orbit_events_failed`.
 
 ## 4. Write rules

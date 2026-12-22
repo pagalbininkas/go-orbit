@@ -9,14 +9,38 @@ generated from Conventional Commits by the release workflow.
 Stage A of moving Orbit onto [go-x](https://github.com/aurimasniekis/go-x) modules: clock, ids, retry delays, rate
 limits, web UI serving, the command line, password hashing, TOTP, logging and redaction. Stage A2 builds the outbound
 (SSRF) policy on go-x netpolicy. Stage B moves the database onto go-x sqlitedb and sqlmigrate, the background jobs onto
-go-x jobs, and upgrades the SQLite driver to modernc.org/sqlite 1.64. No API change; stored passwords, authenticator
+go-x jobs, and upgrades the SQLite driver to modernc.org/sqlite 1.64. Stage C moves the HTTP middleware, the
+listeners, the health endpoints and the metrics onto go-x httpmw, httpserver, health and metrics. No API change; stored passwords, authenticator
 secrets and recovery codes keep working.
 
 **The first start converts the migrations table** and, by default, writes a `.pre-<version>.bak` copy first. Going back
 to 0.4 or older after that is not supported: restore a backup made before the upgrade
 (see the upgrade guide).
 
+### Breaking for monitoring
+
+- **Metric labels.** `orbit_http_requests_total` has `code="2xx"` (the status class) instead of `status="200"`.
+  `orbit_jobs_total` has `result` instead of `outcome`, and its value `cancelled` is now `canceled`. Edit dashboards and
+  alerts that use them.
+- **`/readyz` body.** `checks` is a list of `{name, status, required, code, duration_ms}` instead of an object, and
+  `checked_at` is new. `status` is `ready`, `degraded`, `failed`, `starting` or `stopping` (`not_ready` is now
+  `failed`, `shutting_down` is now `stopping`, and a failing optional check now makes it `degraded`). Status codes are
+  unchanged.
+- **Access log.** `path` (the requested path) replaces `route`, with the route pattern in `pattern`; `duration_ms` has
+  a fraction; a request that panicked is logged too, with `status` 0 and `panicked`. Paths can hold record ids and
+  label keys; upload tokens and connection request ids are redacted.
+
 ### Changes to check
+
+- Behind a trusted proxy, a malformed `X-Forwarded-For` entry now gives the last valid hop (before: the proxy that
+  connected), an entry may carry a port, and when every hop is trusted the left-most one is the client. Rate limits and
+  the audit log use this address.
+- A client's `X-Request-ID` of 1 to 64 characters is kept (before: 8 to 64).
+- Responses also send `Cross-Origin-Resource-Policy: same-origin`, and `Permissions-Policy` also denies `payment`
+  and `usb`.
+- A panic after a response has started drops the connection instead of appending an error body. At shutdown,
+  requests still running after `http.shutdown_timeout` are canceled and their connections closed.
+- `/healthz` and `/readyz` answers are sent with `Cache-Control: no-store`; `/readyz` reuses a result for one second.
 
 - `auth.password_min_bytes` now counts **characters, not bytes** (the key keeps its name). A short password with
   non-ASCII letters that met the old minimum keeps working, but is refused the next time it is set.

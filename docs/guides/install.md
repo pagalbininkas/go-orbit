@@ -159,7 +159,8 @@ features need a public HTTPS address: web push on iOS, the Telegram webhook mode
 The proxy must:
 
 - forward to `http.listen` and keep the `Host` header;
-- send `X-Forwarded-For`, and be listed in `http.trusted_proxies`;
+- send `X-Forwarded-For`, and be listed in `http.trusted_proxies` (the client address, used for rate limits and the
+  audit log, is the right-most entry that a trusted proxy did not add);
 - not buffer `GET /api/v1/watch` (a server-sent event stream that stays open);
 - allow request bodies up to `storage.max_upload_bytes` (100 MiB by default) on `POST /api/v1/attachments`.
 
@@ -237,8 +238,49 @@ orbit healthcheck --url http://10.0.0.5:9090/readyz
 Setting `http.management_listen` to an empty string serves the three paths on the main listener instead. The demo
 does this. On a public instance that would expose the metrics, so keep the separate listener.
 
-`/readyz` includes a `pulse` check when Pulse is enabled. A Pulse outage is reported there but does not stop Orbit:
-events wait in the outbox.
+### `/readyz`
+
+The status code is 200 while Orbit can serve and 503 when it cannot. The body names each check:
+
+```json
+{
+  "status": "degraded",
+  "checks": [
+    {"name": "database", "status": "ok", "required": true, "duration_ms": 0.08},
+    {"name": "pulse", "status": "degraded", "required": false, "code": "check_failed", "duration_ms": 0.01}
+  ],
+  "checked_at": "2026-12-22T09:00:00Z"
+}
+```
+
+- `status`: `ready` or `degraded` (200); `failed`, `starting` or `stopping` (503). `checks` is empty while starting or
+  stopping.
+- A check's `status`: `ok`, `degraded` (an optional check failed) or `failed` (a required one did). A check that did
+  not pass has a short `code`; the error itself is in the log (`health check failed` or `health check degraded`).
+- A result is reused for up to one second.
+
+The `pulse` check is there when Pulse is enabled. A Pulse outage is reported but does not stop Orbit: events wait in
+the outbox.
+
+### Metrics
+
+| Metric | Labels |
+|---|---|
+| `orbit_http_requests_total` | `route`, `method`, `code` (status class: `2xx`, `4xx`, …) |
+| `orbit_http_request_duration_seconds` | `route`, `method` |
+| `orbit_http_inflight_requests` | |
+| `orbit_jobs_total` | `job`, `result` (`ok`, `error`, `canceled`, `timeout`) |
+| `orbit_job_duration_seconds` | `job` |
+| `orbit_job_last_success_timestamp_seconds` | `job` |
+| `orbit_ready` | 1 while serving, 0 once shutdown begins |
+| `orbit_build_info` | `version`, `revision`, `goversion` |
+| `orbit_errors_total` | `kind` |
+| `orbit_auth_events_total` | `kind`, `outcome` |
+| `orbit_mcp_tool_calls_total` | `tool`, `outcome` |
+| `orbit_events_published_total` | `outcome` |
+| `orbit_events_pending`, `orbit_events_failed` | |
+
+The Go runtime (`go_*`), process (`process_*`) and scrape handler (`promhttp_*`) metrics are exported too.
 
 ## Upgrading
 
