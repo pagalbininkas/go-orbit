@@ -164,6 +164,11 @@ The proxy must:
 - not buffer `GET /api/v1/watch` (a server-sent event stream that stays open);
 - allow request bodies up to `storage.max_upload_bytes` (100 MiB by default) on `POST /api/v1/attachments`.
 
+Never list a range that clients can connect from in `http.trusted_proxies`, and never `0.0.0.0/0` or `::/0`. Orbit
+believes the `X-Forwarded-For` of every listed address, so such a client chooses its own address and can avoid the
+sign-in limits (the audit log records the forged address too). Orbit warns at start (`http.trusted_proxies_any`)
+about a `/0` range.
+
 Caddy:
 
 ```caddyfile

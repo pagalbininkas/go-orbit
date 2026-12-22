@@ -100,6 +100,7 @@ func TestSecretPathsNeverLogged(t *testing.T) {
 	h := chain(log, nil, func(r chi.Router) {
 		r.Put("/uploads/{token}", func(http.ResponseWriter, *http.Request) {})
 		r.Put("/uploads/{token}/{filename}", func(http.ResponseWriter, *http.Request) { panic("boom") })
+		r.Put("/telegram/webhook/{secret}", func(http.ResponseWriter, *http.Request) {})
 	})
 	for _, p := range []string{
 		"/uploads/s3cret-token",
@@ -107,9 +108,12 @@ func TestSecretPathsNeverLogged(t *testing.T) {
 		"/uploads/s3cret-token/a/b",             // matches no route
 		"/telegram/webhook/s3cret-token",
 		"/oauth/requests/s3cret-request/approve",
+		"/oauth/requests/s3cret-request/uploads/x",
+		"/Uploads/s3cret-token",
 	} {
 		serve(h, http.MethodPut, Prefix+p)
 	}
+	serve(h, http.MethodPut, "/elsewhere/s3cret-token") // no route at all
 	out := logs.String()
 	if strings.Contains(out, "s3cret") {
 		t.Errorf("a secret path was logged: %s", out)
@@ -117,6 +121,20 @@ func TestSecretPathsNeverLogged(t *testing.T) {
 	for _, want := range []string{"/api/v1/uploads/" + obs.Redacted, "/api/v1/telegram/webhook/" + obs.Redacted, `"msg":"http.panic"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %s in %s", want, out)
+		}
+	}
+}
+
+func TestRedactPath(t *testing.T) {
+	for in, want := range map[string]string{
+		"/api/v1/items/itm_1":                     "/api/v1/items/itm_1",
+		"/api/v1/uploads/":                        "/api/v1/uploads/",
+		"/api/v1/uploads/tok/name":                "/api/v1/uploads/" + obs.Redacted,
+		"/api/v1/oauth/requests/s3cret/uploads/x": "/api/v1/oauth/requests/" + obs.Redacted,
+		"/api/v1/Uploads/s3cret":                  "/api/v1/Uploads/" + obs.Redacted,
+	} {
+		if got := redactPath(in); got != want {
+			t.Errorf("redactPath(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

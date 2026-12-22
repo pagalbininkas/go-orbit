@@ -193,3 +193,25 @@ func TestMCPIfMatchAcceptsUnquotedRevision(t *testing.T) {
 		t.Fatalf("garbage if_match: %s", toolText(res))
 	}
 }
+
+// A panic after the response has started (here: a date that is year 10000 in
+// UTC cannot be encoded) must fail the tool call, not end the process.
+func TestMCPLatePanicKeepsTheServerUp(t *testing.T) {
+	e := start(t)
+	cs := mcpSession(t, e, e.CreateToken("assistant", false, auth.PermItemsRead, auth.PermItemsWrite))
+
+	call := func(name string, args map[string]any) *sdk.CallToolResult {
+		t.Helper()
+		res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return res
+	}
+	res := call("create_item", map[string]any{"body": map[string]any{"title": "late", "due_at": "9999-12-31T23:59:59-10:00"}})
+	if !res.IsError || !strings.Contains(toolText(res), `"code":"internal"`) {
+		t.Fatalf("create_item: %s", toolText(res))
+	}
+	call("find_items", map[string]any{}) // returns the saved item, which cannot be encoded either
+	callTool(t, cs, "list_views", map[string]any{}, nil)
+}

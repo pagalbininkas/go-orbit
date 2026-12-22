@@ -47,7 +47,7 @@ type Dispatcher interface {
 type InProcess struct{ Handler http.Handler }
 
 // Do implements Dispatcher.
-func (d InProcess) Do(ctx context.Context, method, path string, query url.Values, body []byte, headers http.Header) (int, []byte, error) {
+func (d InProcess) Do(ctx context.Context, method, path string, query url.Values, body []byte, headers http.Header) (status int, resp []byte, err error) {
 	u := api.Prefix + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
@@ -65,6 +65,17 @@ func (d InProcess) Do(ctx context.Context, method, path string, query url.Values
 		req.Header.Set("User-Agent", m.UserAgent)
 	}
 	rec := httptest.NewRecorder()
+	// A handler that panics after its response has started is re-panicked
+	// with http.ErrAbortHandler (the recover middleware has logged it). Only
+	// net/http's server catches that; here it would end the process.
+	defer func() {
+		if recover() != nil {
+			e := api.Internal()
+			e.ErrorBody.Error.RequestID = rec.Header().Get("X-Request-ID")
+			status = e.Status()
+			resp, err = json.Marshal(e.ErrorBody)
+		}
+	}()
 	d.Handler.ServeHTTP(rec, req)
 	return rec.Code, rec.Body.Bytes(), nil
 }

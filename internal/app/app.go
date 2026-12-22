@@ -190,6 +190,18 @@ func (a *App) trustedProxies() []netip.Prefix {
 	return out
 }
 
+// warnTrustAllProxies logs a warning when http.trusted_proxies holds a /0
+// range: every client is then a trusted proxy and picks its own address with
+// X-Forwarded-For. Refusing it would stop servers that start today.
+func (a *App) warnTrustAllProxies() {
+	for _, p := range a.trustedProxies() {
+		if p.Bits() == 0 {
+			a.Log.Warn("http.trusted_proxies_any", "range", p.String(),
+				"hint", "clients can choose their own address and avoid the sign-in limits; list only your reverse proxies")
+		}
+	}
+}
+
 // auditTokenWrite records each state-changing call made with an API token.
 func (a *App) auditTokenWrite(ctx context.Context, op api.Op, err error) {
 	e := audit.Entry{Action: "api.write", TargetKind: "operation", TargetID: op.ID, Details: map[string]any{"method": op.Method, "path": op.Path}}
@@ -252,6 +264,7 @@ func (a *App) Run(ctx context.Context) error {
 		names = append(names, "management")
 		servers = append(servers, a.server(a.Cfg.HTTP.ManagementListen, a.ManagementHandler()))
 	}
+	a.warnTrustAllProxies()
 	a.warnOAuthProxies()
 	for i, s := range servers {
 		// Also when a server fails and the group shuts the others down.

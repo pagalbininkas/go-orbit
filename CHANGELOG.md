@@ -21,24 +21,29 @@ to 0.4 or older after that is not supported: restore a backup made before the up
 
 - **Metric labels.** `orbit_http_requests_total` has `code="2xx"` (the status class) instead of `status="200"`.
   `orbit_jobs_total` has `result` instead of `outcome`, and its value `cancelled` is now `canceled`. Edit dashboards and
-  alerts that use them.
+  alerts that use them. A job that fails on a deadline now counts as `result="timeout"` (before:
+  `outcome="error"`), so an alert on failed jobs has to match `timeout` as well as `error`.
 - **`/readyz` body.** `checks` is a list of `{name, status, required, code, duration_ms}` instead of an object, and
   `checked_at` is new. `status` is `ready`, `degraded`, `failed`, `starting` or `stopping` (`not_ready` is now
   `failed`, `shutting_down` is now `stopping`, and a failing optional check now makes it `degraded`). Status codes are
   unchanged.
 - **Access log.** `path` (the requested path) replaces `route`, with the route pattern in `pattern`; `duration_ms` has
   a fraction; a request that panicked is logged too, with `status` 0 and `panicked`. Paths can hold record ids and
-  label keys; upload tokens and connection request ids are redacted.
+  label keys; upload tokens and connection request ids are redacted, and a request that matched no route or only a
+  catch-all one (web UI files among them) is logged with `path` `[REDACTED]`.
 
 ### Changes to check
 
 - Behind a trusted proxy, a malformed `X-Forwarded-For` entry now gives the last valid hop (before: the proxy that
   connected), an entry may carry a port, and when every hop is trusted the left-most one is the client. Rate limits and
-  the audit log use this address.
+  the audit log use this address. Never list a range that clients can connect from in `http.trusted_proxies`
+  (above all `0.0.0.0/0` or `::/0`): such a client chooses its own address and can avoid the sign-in limits. Orbit
+  warns at start about a `/0` range.
 - A client's `X-Request-ID` of 1 to 64 characters is kept (before: 8 to 64).
 - Responses also send `Cross-Origin-Resource-Policy: same-origin`, and `Permissions-Policy` also denies `payment`
   and `usb`.
-- A panic after a response has started drops the connection instead of appending an error body. At shutdown,
+- A panic after a response has started drops the connection instead of appending an error body (an MCP tool call
+  gets an `internal` error). At shutdown,
   requests still running after `http.shutdown_timeout` are canceled and their connections closed.
 - `/healthz` and `/readyz` answers are sent with `Cache-Control: no-store`; `/readyz` reuses a result for one second.
 

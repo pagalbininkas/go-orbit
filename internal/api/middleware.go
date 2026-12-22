@@ -61,7 +61,7 @@ func (h *httpLogHandler) Handle(ctx context.Context, r slog.Record) error {
 		case "request_id":
 			return true
 		case "path":
-			a = slog.String(a.Key, redactPath(a.Value.String()))
+			a = slog.String(a.Key, logPath(ctx, a.Value.String()))
 		}
 		out.AddAttrs(a)
 		return true
@@ -75,11 +75,26 @@ func (h *httpLogHandler) Handle(ctx context.Context, r slog.Record) error {
 // its path: the access log records paths, not only patterns.
 var secretPaths = []string{"/uploads/", "/oauth/requests/", "/telegram/webhook/"}
 
-// redactPath masks everything after a secret path marker.
+// logPath is the path to log. When no route matched, or only a wildcard one,
+// the path is whatever the client typed (a mistyped secret link, say), so none
+// of it is logged.
+func logPath(ctx context.Context, p string) string {
+	if rc := chi.RouteContext(ctx); rc != nil {
+		if pattern := rc.RoutePattern(); pattern == "" || strings.HasSuffix(pattern, "*") {
+			return obs.Redacted
+		}
+	}
+	return redactPath(p)
+}
+
+// redactPath masks everything after the earliest secret path marker in p,
+// ignoring case.
 func redactPath(p string) string {
-	for _, m := range secretPaths {
-		if i := strings.Index(p, m); i >= 0 && len(p) > i+len(m) {
-			return p[:i+len(m)] + obs.Redacted
+	for i := range len(p) {
+		for _, m := range secretPaths {
+			if end := i + len(m); end < len(p) && strings.EqualFold(p[i:end], m) {
+				return p[:end] + obs.Redacted
+			}
 		}
 	}
 	return p
