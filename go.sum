@@ -22,8 +22,8 @@ github.com/aurimasniekis/go-x/jobs v0.2.1 h1:J7jZikYmIrr25SJErEGt+uFC9yjJ0fjT/6c
 github.com/aurimasniekis/go-x/jobs v0.2.1/go.mod h1:G0+Cd2D9fyRtt2CVeqrAhSThzeKuiXUp0RFzTfZewdY=
 github.com/aurimasniekis/go-x/logger v0.2.1 h1:fVUiDIRaA7muy9T7QiRtGw0zIJjlVhsrL/X9STNjXWU=
 github.com/aurimasniekis/go-x/logger v0.2.1/go.mod h1:cCa/cwbFaIprec6X8v2t3Fp9F7ppcDzBe3TDV80sWYY=
-github.com/aurimasniekis/go-x/netpolicy v0.3.1 h1:DiolCosPjDh9f8/k9liBnrfyv6kZDLJGMFF5X8d4r+U=
-github.com/aurimasniekis/go-x/netpolicy v0.3.1/go.mod h1:f/ocE4rRGdmg6OxsrIHOAuC883PJt46qpDqPT63hRVo=
+github.com/aurimasniekis/go-x/netpolicy v0.3.2 h1:zylQ+nZ65USdnKx39jCNPZm2cQpF34XUM8mRmdaNxhQ=
+github.com/aurimasniekis/go-x/netpolicy v0.3.2/go.mod h1:f/ocE4rRGdmg6OxsrIHOAuC883PJt46qpDqPT63hRVo=
 github.com/aurimasniekis/go-x/ratelimit v0.3.0 h1:fak/OCbh7EwCtMWRGPR0TqDlIo131fOOKsMDLZQVMsA=
 github.com/aurimasniekis/go-x/ratelimit v0.3.0/go.mod h1:pv8B5K7Ppig/3wzifPX0polK5N6Q85W8I2rrzMxZsKw=
 github.com/aurimasniekis/go-x/redact v0.1.2 h1:RnD/zMG/UAydZsklKtpmPMtygoQGC4uwlxteYc8WuPc=

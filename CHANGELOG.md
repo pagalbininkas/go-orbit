@@ -45,6 +45,8 @@ to 0.4 or older after that is not supported: restore a backup made before the up
 - A write that finds the database busy, also at commit, is tried again (up to five times) instead of failing at once.
 - A background job that panics is logged (`job.panicked`) and counted as an error, and runs again at its next
   interval, instead of stopping Orbit.
+- Local-use NAT64 addresses (`64:ff9b:1::/48`) are read in every RFC 6052 layout and open only when
+  `allowed_cidrs` IPv4 ranges hold every reading; a listed IPv6 range such as `::/0` no longer opens them.
 
 ## 0.4.1 - 2026-12-20
 

@@ -335,15 +335,72 @@ func TestMappedIPv4IsJudgedAsIPv4(t *testing.T) {
 	}
 }
 
-// TestLocalUseNAT64: 64:ff9b:1::/48 has no fixed IPv4 position, so it is refused
-// by default; with ::/0 listed the address below is allowed.
+// TestLocalUseNAT64: 64:ff9b:1::/48 does not say where its IPv4 address is, so
+// it is read in every RFC 6052 layout. It opens only when every candidate is in
+// a listed IPv4 range; a listed IPv6 range, or ::/0, never opens it.
 func TestLocalUseNAT64(t *testing.T) {
-	ip := netip.MustParseAddr("64:ff9b:1:a00:0:100:808:808")
-	if err := (netpolicy.Policy{}).CheckAddr(ip); !errors.Is(err, netpolicy.ErrBlockedAddress) {
-		t.Errorf("refused by default: want ErrBlockedAddress, got %v", err)
+	for _, tc := range []struct {
+		name, addr string
+		inner      []string // ranges that hold every candidate
+		partial    []string // ranges that miss one
+	}{
+		// 10.0.0.1 in one layout, 8.8.8.8 in /96: both must be listed.
+		{"/48", "64:ff9b:1:a00:0:100:808:808", []string{"10.0.0.0/8", "8.8.8.8/32"}, []string{"10.0.0.0/8"}},
+		{"/56", "64:ff9b:1:a:0:1:808:808", []string{"10.0.0.0/8", "8.8.8.8/32"}, []string{"10.0.0.0/8"}},
+		{"/64", "64:ff9b:1:0:a:0:108:808", []string{"10.0.0.0/8", "1.8.8.8/32"}, []string{"10.0.0.0/8"}},
+		// Every candidate inside one range.
+		{"/48 in one range", "64:ff9b:1:a00:0:100:a00:1", []string{"10.0.0.0/8"}, []string{"10.0.0.0/32"}},
+		{"/56 in one range", "64:ff9b:1:a:0:1:a00:1", []string{"10.0.0.0/8"}, []string{"10.0.0.0/32"}},
+		{"/64 in one range", "64:ff9b:1:0:a:0:a00:1", []string{"10.0.0.0/8"}, []string{"10.0.0.1/32"}},
+		{"/96", "64:ff9b:1::a00:1", []string{"10.0.0.0/8"}, []string{"192.168.0.0/16"}},
+		{"/96 public", "64:ff9b:1::808:808", []string{"8.8.8.8/32"}, []string{"10.0.0.0/8"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ip := netip.MustParseAddr(tc.addr)
+			u := &url.URL{Scheme: "http", Host: "[" + tc.addr + "]"}
+			for _, cidrs := range [][]string{nil, {"::/0"}, {"64:ff9b:1::/48"}, tc.partial, append([]string{"::/0"}, tc.partial...)} {
+				p := loopback(cidrs...)
+				if err := p.CheckAddr(ip); !errors.Is(err, netpolicy.ErrBlockedAddress) {
+					t.Errorf("%v: CheckAddr: %v", cidrs, err)
+				}
+				if err := p.CheckURL(u); !errors.Is(err, netpolicy.ErrBlockedAddress) {
+					t.Errorf("%v: CheckURL: %v", cidrs, err)
+				}
+				c, err := p.Transport(time.Second).DialContext(t.Context(), "tcp", net.JoinHostPort(tc.addr, "9"))
+				if err == nil {
+					c.Close()
+				}
+				if !errors.Is(err, netpolicy.ErrBlockedAddress) && !errors.Is(err, syscall.EAFNOSUPPORT) {
+					t.Errorf("%v: dial: %v", cidrs, err)
+				}
+			}
+			p := loopback(tc.inner...)
+			if err := p.CheckAddr(ip); err != nil {
+				t.Errorf("%v: CheckAddr: %v", tc.inner, err)
+			}
+			if err := p.CheckURL(u); err != nil {
+				t.Errorf("%v: CheckURL: %v", tc.inner, err)
+			}
+		})
 	}
-	if err := loopback("::/0").CheckAddr(ip); err != nil {
-		t.Errorf("::/0 listed: %v", err)
+}
+
+// TestLocalUseNAT64Metadata: a metadata address in any layout stays blocked,
+// whatever is listed.
+func TestLocalUseNAT64Metadata(t *testing.T) {
+	p := loopback("0.0.0.0/0", "::/0")
+	for _, tc := range []struct{ layout, addr string }{
+		{"/48", "64:ff9b:1:a9fe:a9:fe00:808:808"},
+		{"/56", "64:ff9b:1:a9:fe:a9fe:808:808"},
+		{"/64", "64:ff9b:1:0:a9:fea9:fe00:0"},
+		{"/96", "64:ff9b:1::a9fe:a9fe"},
+	} {
+		t.Run(tc.layout, func(t *testing.T) {
+			err := p.CheckAddr(netip.MustParseAddr(tc.addr))
+			if !errors.Is(err, netpolicy.ErrBlockedAddress) || !strings.Contains(err.Error(), "169.254.169.254") {
+				t.Errorf("CheckAddr(%s) = %v", tc.addr, err)
+			}
+		})
 	}
 }
 
