@@ -46,7 +46,8 @@ the visual system in `docs/design/DESIGN.md`.
 ## Conventions
 - Shared building blocks come from `github.com/aurimasniekis/go-x` modules, tagged versions only (no `replace`, no
   pseudo-versions): clock, ulid, backoff, ratelimit, spa, cli, auth/password, auth/otp, logger, netpolicy, redact,
-  sqlitedb, sqlmigrate, jobs, httpmw, httpserver, health, metrics, keyring, sqlkeystore, apperr, humakit, mcpserver.
+  sqlitedb, sqlmigrate, jobs, httpmw, httpserver, health, metrics, keyring, sqlkeystore, apperr, humakit, mcpserver,
+  outbox, changefeed (with pubsub and sse).
 - A new column for a secret that must be read back needs a `Field` in `internal/platform/secretbox/fields.go`; seal and
   open it with `secretbox.Box`, never store it in the clear.
 - Go 1.27, stdlib first; tests with stdlib `testing`, table-driven `t.Run`, `httptest`, fake clock,

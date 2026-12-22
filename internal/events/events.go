@@ -12,6 +12,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/aurimasniekis/go-x/outbox"
+
 	"github.com/aurimasniekis/go-orbit/internal/platform/ids"
 	"github.com/aurimasniekis/go-orbit/internal/store"
 )
@@ -113,7 +115,25 @@ func (r *Recorder) Append(ctx context.Context, ex store.Execer, now time.Time, k
 	if err != nil {
 		return err
 	}
-	_, err = ex.ExecContext(ctx, `INSERT INTO event_outbox(id, type, subject, occurred_at, payload) VALUES (?, ?, ?, ?, ?)`,
-		id, env.Type, env.Subject, now.UnixMilli(), string(payload))
+	// The relay publishes by creation time, but now was taken before this
+	// transaction got the write lock, and a clock can be set back: an event is
+	// never created before one that is already waiting.
+	var waiting int64
+	if err := ex.QueryRowContext(ctx, `SELECT coalesce(max(created_at), 0) FROM event_outbox WHERE published_at IS NULL AND dead_at IS NULL`).
+		Scan(&waiting); err != nil {
+		return err
+	}
+	if last := time.UnixMilli(waiting); now.Before(last) {
+		now = last
+	}
+	_, err = outbox.Enqueue(ctx, enqueuer{ex, now}, outbox.Message{ID: id, Subject: env.Subject, Type: env.Type, Payload: payload})
 	return err
 }
+
+// enqueuer gives outbox.Enqueue the creation time.
+type enqueuer struct {
+	store.Execer
+	now time.Time
+}
+
+func (e enqueuer) Now() time.Time { return e.now }

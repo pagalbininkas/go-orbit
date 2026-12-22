@@ -14,6 +14,8 @@ github.com/aurimasniekis/go-x/backoff v0.2.0 h1:yXrxMitNe1Lm8tPmDYpLQiqJZIkCzcKJ
 github.com/aurimasniekis/go-x/backoff v0.2.0/go.mod h1:pN8cPaAjmcUgV96HxFhB/tXgDGfi00NQ2KQbvHKs18c=
 github.com/aurimasniekis/go-x/buildinfo v0.1.0 h1:9Iao6zqPo7pBTqsJHmkcP39mtFeZYSFsitxf2ZxhzHw=
 github.com/aurimasniekis/go-x/buildinfo v0.1.0/go.mod h1:Ckx8dvktYao3wGaj0vuY5weQliZ79XKXOfuW4xUbHGc=
+github.com/aurimasniekis/go-x/changefeed v0.2.1 h1:yELW8To8v9MYAsA/6/4h86vfj8gOP+ZfFDg+A9WHkEg=
+github.com/aurimasniekis/go-x/changefeed v0.2.1/go.mod h1:H/qVoSOXgqVR+jhb60ySklyyyM+mQBhj16ci9PItDeY=
 github.com/aurimasniekis/go-x/cli v0.2.1 h1:MLrdwTflcKL5UbgM/+aMfCNZGnRT050LhtyrCPBDxEo=
 github.com/aurimasniekis/go-x/cli v0.2.1/go.mod h1:UKDEPTU40RSLZdSQvy00daqVu9X4CzuQSLDw95qviNk=
 github.com/aurimasniekis/go-x/clock v0.1.1 h1:HVF7jt4fr1pIG0m5IPcZpwvBShqr/v56zviOgPkmui4=
@@ -38,6 +40,10 @@ github.com/aurimasniekis/go-x/metrics v0.2.0 h1:HyCzIfG4xIor5FPXKS0VAhRfc4luJiCm
 github.com/aurimasniekis/go-x/metrics v0.2.0/go.mod h1:90x08C++LFiiWyJ5sF3mbrxPPSQaYC4mwyg0bFjUSLo=
 github.com/aurimasniekis/go-x/netpolicy v0.3.2 h1:zylQ+nZ65USdnKx39jCNPZm2cQpF34XUM8mRmdaNxhQ=
 github.com/aurimasniekis/go-x/netpolicy v0.3.2/go.mod h1:f/ocE4rRGdmg6OxsrIHOAuC883PJt46qpDqPT63hRVo=
+github.com/aurimasniekis/go-x/outbox v0.4.0 h1:Cth+V94rQAQu2/Vou5u/efSflKHbU5MdZUFHFbefBvk=
+github.com/aurimasniekis/go-x/outbox v0.4.0/go.mod h1:MNLbLWPEd+DUb6gucWQwOwP/+HTn+kXeefVRADOpGlg=
+github.com/aurimasniekis/go-x/pubsub v0.1.0 h1:CGjDJB4ayyCAoWLULAW+E203Vt6WuvRiY5gxr2JOhvs=
+github.com/aurimasniekis/go-x/pubsub v0.1.0/go.mod h1:7F4qO0Uahdb+/mpKeajH+YCAX5nykvlW7LddjpyrXsQ=
 github.com/aurimasniekis/go-x/ratelimit v0.3.0 h1:fak/OCbh7EwCtMWRGPR0TqDlIo131fOOKsMDLZQVMsA=
 github.com/aurimasniekis/go-x/ratelimit v0.3.0/go.mod h1:pv8B5K7Ppig/3wzifPX0polK5N6Q85W8I2rrzMxZsKw=
 github.com/aurimasniekis/go-x/redact v0.1.2 h1:RnD/zMG/UAydZsklKtpmPMtygoQGC4uwlxteYc8WuPc=
@@ -50,6 +56,8 @@ github.com/aurimasniekis/go-x/sqlkeystore v0.2.0 h1:n/6AJlJD6P+N8gOUI6O7seeG9x2k
 github.com/aurimasniekis/go-x/sqlkeystore v0.2.0/go.mod h1:CHpv5ZXpIVkL7N99rF05uxrMuOT4Lwh4UVq5omXnGVU=
 github.com/aurimasniekis/go-x/sqlmigrate v0.3.0 h1:cCUamZ5iuxHlTuL8gpnoAk1dLOVieTh3MlTQ1UKZ6Lw=
 github.com/aurimasniekis/go-x/sqlmigrate v0.3.0/go.mod h1:MIiTncBTUhU5dbMXa3rKdCMe+M2BDwwMiEzUTucBtB0=
+github.com/aurimasniekis/go-x/sse v0.1.0 h1:lbS4c3GM2hzE0Qr7eCyQUlIzzoKEYhaHU9HKvW5rgd0=
+github.com/aurimasniekis/go-x/sse v0.1.0/go.mod h1:vA+zW3eYIT+R3fPyp0tE36KbmxDN7hTdqOzcfI+rbE8=
 github.com/aurimasniekis/go-x/ulid v0.3.0 h1:hSEjGXZudPB0/HEwufEMtfFFecrnSivKnp/f3HF79MU=
 github.com/aurimasniekis/go-x/ulid v0.3.0/go.mod h1:H4cYmZBfLasMW2SiXcs8coroj5xrpennzc1MJ+sKqGg=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=

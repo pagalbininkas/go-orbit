@@ -257,7 +257,7 @@ func TestPulseRuleCreatesItemsEndToEnd(t *testing.T) {
 	}
 
 	w := openWatch(t, e.Admin)
-	if ev := w.next(); ev.Event != "ready" {
+	if ev := w.next(); ev.Event != "position" {
 		t.Fatalf("first event %+v", ev)
 	}
 	srv.Publish("evt.github.pr.review_requested", "01JEVT0000000000000000000A", "github.pr.review_requested.v1", "pulse-github", prPayload("Fix login"))
@@ -269,7 +269,7 @@ func TestPulseRuleCreatesItemsEndToEnd(t *testing.T) {
 	sawLog := false
 	for range 6 {
 		ev := w.next()
-		if strings.Contains(ev.Data, `"kind":"pulse_event"`) && strings.Contains(ev.Data, l.Items[0].ID) {
+		if strings.Contains(ev.Data, `"type":"pulse_event"`) && strings.Contains(ev.Data, l.Items[0].ID) {
 			sawLog = true
 			break
 		}

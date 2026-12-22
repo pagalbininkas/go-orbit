@@ -61,7 +61,7 @@ function harness(opts: { online?: boolean; checkSession?: () => Promise<boolean>
   return { w, sources, timers, states, changes, onReset, runTimer, setOnline: (o: boolean) => (online = o) }
 }
 
-const change = (seq: number, kind = 'item', id = 'itm_1'): ChangeEvent => ({ seq, kind, id, action: 'updated', at: '2026-11-15T09:00:00Z' })
+const change = (seq: number, type = 'item', id = 'itm_1'): ChangeEvent => ({ seq, type, id, action: 'updated', at: 1794733200000 })
 
 describe('backoffDelay', () => {
   it('doubles from 1 s with equal jitter and caps at 30 s', () => {
@@ -74,13 +74,14 @@ describe('backoffDelay', () => {
 })
 
 describe('createWatch', () => {
-  it('connects, goes online on ready and forwards changes', () => {
+  it('connects, goes online when the stream opens and forwards changes', () => {
     const h = harness()
     h.w.start()
-    expect(h.sources[0]!.url).toBe('/api/v1/watch')
+    expect(h.sources[0]!.url).toBe('/api/v1/watch?live=1')
     expect(h.states).toEqual(['connecting'])
-    h.sources[0]!.emit('ready', { seq: 10 })
+    h.sources[0]!.emit('open', '')
     expect(h.w.state()).toBe('online')
+    h.sources[0]!.emit('position', { seq: 10 }, '10')
     h.sources[0]!.emit('change', change(11), '11')
     expect(h.changes.map((c) => c.seq)).toEqual([11])
     expect(h.w.lastEventId()).toBe('11')
@@ -89,34 +90,31 @@ describe('createWatch', () => {
   it('reconnects with growing backoff and resumes from the last event id', () => {
     const h = harness()
     h.w.start()
-    h.sources[0]!.emit('ready', { seq: 10 })
+    h.sources[0]!.emit('open', '')
     h.sources[0]!.emit('change', change(12), '12')
     h.sources[0]!.fail()
     expect(h.sources[0]!.closed).toBe(true)
     expect(h.w.state()).toBe('reconnecting')
     expect(h.runTimer()).toBe(750) // attempt 0: 1 s with jitter 0.5
-    expect(h.sources[1]!.url).toBe('/api/v1/watch?last_event_id=12')
+    expect(h.sources[1]!.url).toBe('/api/v1/watch?after=12')
     h.sources[1]!.fail()
     expect(h.runTimer()).toBe(1500) // attempt 1: 2 s
     h.sources[2]!.fail()
     expect(h.runTimer()).toBe(3000) // attempt 2: 4 s
-    // A successful ready resets the backoff.
-    h.sources[3]!.emit('ready', { seq: 12 })
+    // A stream that opens resets the backoff.
+    h.sources[3]!.emit('open', '')
     expect(h.w.state()).toBe('online')
     h.sources[3]!.fail()
     expect(h.runTimer()).toBe(750)
   })
 
-  it('without any change yet, resumes from the seq the stream reported as ready', () => {
+  it('without any change yet, resumes from the position the stream reported', () => {
     const h = harness()
     h.w.start()
-    h.sources[0]!.emit('ready', { seq: 40 })
+    h.sources[0]!.emit('position', { seq: 40 }, '40')
     h.sources[0]!.fail()
     h.runTimer()
-    expect(h.sources[1]!.url).toBe('/api/v1/watch?last_event_id=40')
-    // The replayed stream's ready (newest seq) must not skip the replay.
-    h.sources[1]!.emit('ready', { seq: 45 })
-    expect(h.w.lastEventId()).toBe('40')
+    expect(h.sources[1]!.url).toBe('/api/v1/watch?after=40')
   })
 
   it('reports offline while the browser is offline, and reconnectNow skips the wait', () => {
@@ -130,11 +128,19 @@ describe('createWatch', () => {
     expect(h.timers.every((t) => t.cleared)).toBe(true)
   })
 
-  it('reset asks for a full refetch', () => {
+  it('a gap asks for a full refetch and moves the resume point to where the stream goes on', () => {
     const h = harness()
     h.w.start()
-    h.sources[0]!.emit('reset', {})
+    h.sources[0]!.emit('change', change(12), '12')
+    h.sources[0]!.emit('gap', { after: 12, oldest: 40 })
     expect(h.onReset).toHaveBeenCalledOnce()
+    expect(h.w.lastEventId()).toBe('39')
+    // The server went back to an older backup: its feed is at 5.
+    h.sources[0]!.emit('gap', { after: 39, oldest: 6 })
+    expect(h.onReset).toHaveBeenCalledTimes(2)
+    h.sources[0]!.fail()
+    h.runTimer()
+    expect(h.sources[1]!.url).toBe('/api/v1/watch?after=5')
   })
 
   it('stop closes the stream, cancels the retry and ignores late events', () => {
@@ -153,7 +159,7 @@ describe('createWatch', () => {
     const onSignedOut = vi.fn()
     const h = harness({ checkSession: async () => false, onSignedOut })
     h.w.start()
-    h.sources[0]!.emit('ready', { seq: 3 })
+    h.sources[0]!.emit('open', '')
     h.sources[0]!.fail()
     await vi.waitFor(() => expect(onSignedOut).toHaveBeenCalledTimes(1))
     expect(h.timers.filter((t) => !t.cleared)).toHaveLength(0)

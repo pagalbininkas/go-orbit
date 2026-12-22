@@ -4,9 +4,14 @@ import (
 	"context"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"testing"
 	"testing/fstest"
+	"time"
 
+	"github.com/aurimasniekis/go-x/changefeed"
+
+	"github.com/aurimasniekis/go-orbit/internal/changes"
 	"github.com/aurimasniekis/go-orbit/internal/store"
 	"github.com/aurimasniekis/go-orbit/migrations"
 )
@@ -54,7 +59,7 @@ func TestRelaxChangeKindsKeepsRowsAndCounter(t *testing.T) {
 	}
 	db.Close()
 
-	db, err = store.Open(ctx, store.Options{Path: path, Migrations: migrations.Main()})
+	db, err = store.Open(ctx, store.Options{Path: path, Migrations: upTo(t, "20261222030000000")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,5 +92,63 @@ func TestRelaxChangeKindsKeepsRowsAndCounter(t *testing.T) {
 		if _, err := db.W.ExecContext(ctx, `INSERT INTO changes (kind, id, action, at) VALUES (?, 'x', 'created', 1)`, bad); err == nil {
 			t.Fatalf("kind %q accepted", bad)
 		}
+	}
+}
+
+// TestChangesMoveToChangefeed: every change keeps its sequence number and its
+// audience, and the counter goes on after the newest number ever used, also
+// when that row, or every row, was pruned.
+func TestChangesMoveToChangefeed(t *testing.T) {
+	ctx := context.Background()
+	for name, tc := range map[string]struct {
+		prune string
+		want  []changefeed.Change
+	}{
+		"rows": {`DELETE FROM changes WHERE seq IN (1, 7)`, []changefeed.Change{
+			{Seq: 2, At: 20, Scope: "", Type: "label_key", ID: "nobodys", Action: "updated"},
+			{Seq: 3, At: 30, Scope: "usr_a", Type: "item", ID: "private", Action: "deleted"},
+			{Seq: 4, At: 40, Scope: "", Type: "view", ID: "shared", Action: "created"},
+			{Seq: 5, At: 50, Scope: "usr_b", Type: "reminder", ID: "bobs", Action: "created"},
+			{Seq: 6, At: 60, Scope: "", Type: "person", ID: "all", Action: "created"},
+		}},
+		"all pruned": {`DELETE FROM changes`, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "orbit.db")
+			db, err := store.Open(ctx, store.Options{Path: path, Migrations: upTo(t, "20261222030000000")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, q := range []string{`INSERT INTO changes (kind, id, action, at, owner_id, visibility) VALUES
+				('item', 'pruned', 'created', 10, 'usr_a', 'private'), ('label_key', 'nobodys', 'updated', 20, NULL, 'private'),
+				('item', 'private', 'deleted', 30, 'usr_a', 'private'), ('view', 'shared', 'created', 40, 'usr_a', 'household'),
+				('reminder', 'bobs', 'created', 50, 'usr_b', 'private'), ('person', 'all', 'created', 60, NULL, 'household'),
+				('item', 'pruned', 'created', 70, 'usr_a', 'private')`, tc.prune} {
+				if _, err := db.W.ExecContext(ctx, q); err != nil {
+					t.Fatal(err)
+				}
+			}
+			db.Close()
+
+			if db, err = store.Open(ctx, store.Options{Path: path, Migrations: migrations.Main()}); err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if err := changefeed.Verify(ctx, db.R); err != nil {
+				t.Fatal(err)
+			}
+			got, err := changefeed.Since(ctx, db.R, 0, 100)
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Fatalf("after the upgrade %+v %v", got, err)
+			}
+			if err := db.Tx(ctx, func(tx *store.Tx) error {
+				return changes.Record(ctx, tx, time.UnixMilli(80), changes.Change{Kind: "item", ID: "new", Action: changes.Created, OwnerID: "usr_a"})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if n, err := changefeed.Latest(ctx, db.R); err != nil || n != 8 {
+				t.Fatalf("the next change got number %d, want 8 (%v)", n, err)
+			}
+		})
 	}
 }

@@ -1,7 +1,6 @@
 package acceptance_test
 
 import (
-	"context"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -16,12 +15,13 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/changes"
 	"github.com/aurimasniekis/go-orbit/internal/config"
 	"github.com/aurimasniekis/go-orbit/internal/platform/netpolicy"
+	"github.com/aurimasniekis/go-x/changefeed"
 )
 
 // feedKinds returns "kind:action" of every change row since seq, in order.
 func feedKinds(t *testing.T, e *apptest.Env, after int64) []string {
 	t.Helper()
-	rows, err := e.App.DB.R.Query(`SELECT kind || ':' || action FROM changes WHERE seq > ? ORDER BY seq`, after)
+	rows, err := e.App.DB.R.Query(`SELECT type || ':' || action FROM changes WHERE seq > ? ORDER BY seq`, after)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,11 +106,11 @@ func TestDeliveryListShapeAndRetryingFilter(t *testing.T) {
 	if err := e.App.DB.R.QueryRow(`SELECT id FROM users WHERE username = 'bob'`).Scan(&bobID); err != nil {
 		t.Fatal(err)
 	}
-	has := func(list []changes.Change) bool {
-		return slices.ContainsFunc(list, func(c changes.Change) bool { return c.Kind == changes.KindWebhookDelivery })
+	has := func(list []changefeed.Change) bool {
+		return slices.ContainsFunc(list, func(c changefeed.Change) bool { return c.Type == changes.KindWebhookDelivery })
 	}
-	member, _ := changes.Visible(context.Background(), e.App.DB.R, bobID, false, 0, 500)
-	manager, _ := changes.Visible(context.Background(), e.App.DB.R, bobID, true, 0, 500)
+	member := visibleChanges(t, e, bobID, false)
+	manager := visibleChanges(t, e, bobID, true)
 	if has(member) || !has(manager) {
 		t.Fatalf("webhook_delivery visibility: member %v, manager %v", has(member), has(manager))
 	}

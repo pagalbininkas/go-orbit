@@ -252,7 +252,7 @@ func TestRecipientPlacesShareRoot(t *testing.T) {
 	}) {
 		t.Fatal("ann's folders changed")
 	}
-	if n := e.scalar(t, `SELECT count(*) FROM changes WHERE kind = 'view_folder' AND id = ? AND (owner_id IS NOT 'usr_bob' OR visibility <> 'private')`, x.family.ID); n != "1" {
+	if n := e.scalar(t, `SELECT count(*) FROM changes WHERE type = 'view_folder' AND id = ? AND scope <> 'usr_bob'`, x.family.ID); n != "1" {
 		t.Fatalf("placement change rows visible beyond bob: %s (only the create row is ann's)", n)
 	}
 	// Back to the top level with update-view-folder: the recipient's ETag guards it.
@@ -315,7 +315,7 @@ func TestFolderShareChangesAccess(t *testing.T) {
 	if _, err := e.svc.UpdateFolder(e.ann, x.family.ID, fam.Revision, FolderInput{Name: "Family"}); err != nil {
 		t.Fatal(err)
 	}
-	if v := e.scalar(t, `SELECT visibility FROM changes WHERE seq > ? AND id = ?`, seq, x.family.ID); v != "household" {
+	if v := e.scalar(t, `SELECT CASE scope WHEN '' THEN 'household' ELSE 'private' END FROM changes WHERE seq > ? AND id = ?`, seq, x.family.ID); v != "household" {
 		t.Fatalf("unshare change row: %s", v)
 	}
 	l, _ := e.svc.ListFolders(e.bob)
@@ -350,7 +350,7 @@ func TestViewChangesInSharedFolderReachHousehold(t *testing.T) {
 	x := newShareFixture(t, e)
 	second := e.viewIn(t, e.ann, "Second", x.trips.ID)
 	vis := func(id string, after string) string {
-		return e.scalar(t, `SELECT group_concat(visibility) FROM changes WHERE seq > ? AND id = ?`, after, id)
+		return e.scalar(t, `SELECT group_concat(CASE scope WHEN '' THEN 'household' ELSE 'private' END) FROM changes WHERE seq > ? AND id = ?`, after, id)
 	}
 	seq := e.scalar(t, `SELECT max(seq) FROM changes`)
 	if _, err := e.svc.Order(e.ann, []string{second.ID, x.flights.ID}); err != nil {
@@ -446,7 +446,7 @@ func TestDeleteFolderWithViews(t *testing.T) {
 		{`SELECT count(*) FROM audit_log WHERE action = 'view.delete'`, "", "3"},
 		{`SELECT details FROM audit_log WHERE action = 'view_folder.delete'`, "",
 			`{"deleted_folders":3,"deleted_views":3,"mode":"delete_views","moved_folders":1,"moved_views":2}`},
-		{`SELECT group_concat(DISTINCT visibility) FROM changes WHERE seq > ? AND action = 'deleted'`, seq, "household"},
+		{`SELECT group_concat(DISTINCT CASE scope WHEN '' THEN 'household' ELSE 'private' END) FROM changes WHERE seq > ? AND action = 'deleted'`, seq, "household"},
 	} {
 		args := []any{}
 		switch {

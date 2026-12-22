@@ -256,7 +256,7 @@ func TestTrashWatchAndRecipients(t *testing.T) {
 	it := createItem(t, e.Admin, map[string]any{"title": "Plan the trip", "mentions": []string{"bob"}})
 	admin, bobs := openWatch(t, e.Admin), openWatch(t, bob)
 	for _, s := range []*stream{admin, bobs} {
-		if ev := s.next(); ev.Event != "ready" {
+		if ev := s.next(); ev.Event != "position" {
 			t.Fatalf("first event %+v", ev)
 		}
 	}

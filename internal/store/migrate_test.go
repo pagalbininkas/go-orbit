@@ -53,7 +53,9 @@ func list(t *testing.T, db *sql.DB, q string, args ...any) []string {
 	return out
 }
 
-// dump returns every row of every table that Orbit 0.4.0 had, by table.
+// dump returns every row of every table that Orbit 0.4.0 had, by table, but
+// for the two that have new columns since (internal/events and
+// migrations/changes_test.go check those).
 func dump(t *testing.T, db *sql.DB, cols map[string]string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -67,7 +69,8 @@ func tableColumns(t *testing.T, db *sql.DB) map[string]string {
 	t.Helper()
 	cols := map[string]string{}
 	for _, table := range list(t, db, `SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%'
-		AND name NOT LIKE 'items_fts%' AND name NOT LIKE 'sqlite_%' AND name != 'schema_migrations'`) {
+		AND name NOT LIKE 'items_fts%' AND name NOT LIKE 'sqlite_%'
+		AND name NOT IN ('schema_migrations', 'event_outbox', 'changes')`) {
 		var c []string
 		for _, n := range list(t, db, `SELECT name FROM pragma_table_info(?)`, table) {
 			c = append(c, fmt.Sprintf(`CASE typeof(%[1]q) WHEN 'blob' THEN hex(%[1]q) ELSE %[1]q END`, n))

@@ -344,8 +344,8 @@ func (s *Service) insertDelivery(ctx context.Context, tx *store.Tx, now time.Tim
 
 // recordDelivery appends a webhook_delivery change; only users with
 // automations.manage receive it (changes.ManageKinds).
-func recordDelivery(ctx context.Context, ex store.Execer, now time.Time, id, action string) error {
-	return changes.Record(ctx, ex, now, changes.Change{Kind: changes.KindWebhookDelivery, ID: id, Action: action})
+func recordDelivery(ctx context.Context, tx *store.Tx, now time.Time, id, action string) error {
+	return changes.Record(ctx, tx, now, changes.Change{Kind: changes.KindWebhookDelivery, ID: id, Action: action})
 }
 
 // ---------- deliveries ----------

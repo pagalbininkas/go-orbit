@@ -57,7 +57,7 @@ func TestShutdownWithOpenStream(t *testing.T) {
 	}
 
 	s := openWatch(t, e.Admin)
-	if ev := s.next(); ev.Event != "ready" {
+	if ev := s.next(); ev.Event != "position" {
 		t.Fatalf("first event %+v", ev)
 	}
 	time.Sleep(1500 * time.Millisecond) // past the write timeout

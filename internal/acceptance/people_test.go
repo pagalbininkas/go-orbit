@@ -28,7 +28,6 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/app"
 	"github.com/aurimasniekis/go-orbit/internal/apptest"
 	"github.com/aurimasniekis/go-orbit/internal/auth"
-	"github.com/aurimasniekis/go-orbit/internal/changes"
 	"github.com/aurimasniekis/go-orbit/internal/config"
 	"github.com/aurimasniekis/go-orbit/internal/domain"
 	"github.com/aurimasniekis/go-orbit/internal/platform/netpolicy"
@@ -699,10 +698,10 @@ func TestHumanMentionGrantsAccessAndNotifies(t *testing.T) {
 		t.Fatalf("bob sees a private item: %d", r.Status)
 	}
 	// Mentioning bob in the notes shares the item with him and notifies him once.
-	before, _ := changes.Visible(context.Background(), e.App.DB.R, bobP.UserID, false, 0, 500)
+	before := visibleChanges(t, e, bobP.UserID, false)
 	e.Admin.MustDo(http.MethodPatch, "/items/"+it.ID, map[string]any{"body_md": "ask @bob and @admin about it"}, 200, nil, "If-Match", "*")
 	bob.MustDo(http.MethodGet, "/items/"+it.ID, nil, 200, nil)
-	if after, _ := changes.Visible(context.Background(), e.App.DB.R, bobP.UserID, false, 0, 500); len(after) <= len(before) ||
+	if after := visibleChanges(t, e, bobP.UserID, false); len(after) <= len(before) ||
 		after[len(after)-1].ID != it.ID {
 		t.Fatalf("bob's stream missed the mention: %+v", after)
 	}
@@ -724,10 +723,7 @@ func TestHumanMentionGrantsAccessAndNotifies(t *testing.T) {
 		t.Fatalf("bob still sees the item: %d", r.Status)
 	}
 	// Bob's change stream was told when he lost access.
-	feed, err := changes.Visible(context.Background(), e.App.DB.R, bobP.UserID, false, 0, 500)
-	if err != nil {
-		t.Fatal(err)
-	}
+	feed := visibleChanges(t, e, bobP.UserID, false)
 	if last := feed[len(feed)-1]; last.ID != it.ID || last.Action != "updated" {
 		t.Fatalf("bob's last change %+v", last)
 	}
@@ -744,7 +740,7 @@ func TestHumanMentionGrantsAccessAndNotifies(t *testing.T) {
 	}
 	// Deleting the item tells bob too.
 	e.Admin.MustDo(http.MethodDelete, "/items/"+cap.ID, nil, 204, nil)
-	feed, _ = changes.Visible(context.Background(), e.App.DB.R, bobP.UserID, false, 0, 500)
+	feed = visibleChanges(t, e, bobP.UserID, false)
 	if last := feed[len(feed)-1]; last.ID != cap.ID || last.Action != "deleted" {
 		t.Fatalf("bob's last change %+v", last)
 	}

@@ -219,7 +219,7 @@ func (a *App) wireEvents(s *Services) {
 		conn = s.Pulse.Conn
 	}
 	var lastErr atomicError
-	a.Publisher = &events.Publisher{DB: a.DB, Now: a.Clock.Now, MaxAttempts: p.MaxAttempts, Retention: p.Retention, Log: a.Log, Metrics: a.Metrics,
+	a.Publisher = &events.Publisher{DB: a.DB, Clock: a.Clock, MaxAttempts: p.MaxAttempts, Retention: p.Retention, Log: a.Log, Metrics: a.Metrics,
 		Connect: func() (events.Sink, error) {
 			if a.PulseSink != nil {
 				return a.PulseSink, nil

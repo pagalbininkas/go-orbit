@@ -35,7 +35,7 @@ func wireCore(a *App, s *Services) error {
 	s.Attachments.PublicURL = a.Cfg.HTTP.PublicURL
 	s.Attachments.Principals = a.Auth.PrincipalFor
 	att := &httpapi.Attachments{Svc: s.Attachments}
-	watch := &httpapi.Watch{DB: a.DB, Hub: d.Changes, Active: a.Auth.SessionActive}
+	watch := &httpapi.Watch{DB: a.DB, Hub: d.Changes, SessionCan: a.Auth.SessionCan}
 	s.registrars = append(s.registrars, (&httpapi.Items{Svc: s.Items, Views: s.Views}).Register, (&httpapi.Labels{Svc: s.Labels}).Register,
 		(&httpapi.Views{Svc: s.Views}).Register, att.Register)
 	s.browser = append(s.browser, att.MountBrowserRoutes, watch.MountBrowserRoutes)

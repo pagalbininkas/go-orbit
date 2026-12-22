@@ -339,7 +339,7 @@ func TestUpdateFolder(t *testing.T) {
 		t.Fatalf("unshare %+v %v", got, err)
 	}
 	// Sharing changes reach everyone in the change feed (recipients gain or lose access); other changes stay private.
-	vis := e.scalar(t, `SELECT group_concat(visibility, ',') FROM (SELECT visibility FROM changes WHERE kind = 'view_folder' AND id = ? ORDER BY seq)`, b.ID)
+	vis := e.scalar(t, `SELECT group_concat(audience, ',') FROM (SELECT CASE scope WHEN '' THEN 'household' ELSE 'private' END AS audience FROM changes WHERE type = 'view_folder' AND id = ? ORDER BY seq)`, b.ID)
 	if vis != "private,household,household" {
 		t.Fatalf("change visibility of B: %s", vis)
 	}

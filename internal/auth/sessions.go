@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -361,12 +362,16 @@ func (s *Service) auditDirect(ctx context.Context, e audit.Entry) {
 	}
 }
 
-// SessionActive reports whether a session may still be used: not revoked
+// SessionCan reports whether a session may still be used and its user's role,
+// as it is now, holds perm. A session may be used while it is not revoked
 // (signed out or ended from settings), within its absolute lifetime, and its
 // user not disabled. Long-lived streams re-check it while they run.
-func (s *Service) SessionActive(ctx context.Context, sessionID string) bool {
-	var n int
-	err := s.db.R.QueryRowContext(ctx, `SELECT count(*) FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.id = ? AND s.revoked_at IS NULL AND s.absolute_expires > ? AND u.disabled_at IS NULL`, sessionID, ms(s.now())).Scan(&n)
-	return err == nil && n == 1
+func (s *Service) SessionCan(ctx context.Context, sessionID string, perm Permission) (bool, error) {
+	var role string
+	err := s.db.R.QueryRowContext(ctx, `SELECT u.role FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.id = ? AND s.revoked_at IS NULL AND s.absolute_expires > ? AND u.disabled_at IS NULL`, sessionID, ms(s.now())).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil && slices.Contains(RolePermissions(Role(role)), perm), err
 }

@@ -105,12 +105,12 @@ describe('change feed', () => {
     const keys = [pulseKeys.head('', ''), pulseKeys.ruleList, pulseKeys.status, pulseKeys.event('pev_1'), pulseKeys.recent]
     for (const k of keys) qc.setQueryData(k, {})
     const stale = (k: readonly unknown[]) => qc.getQueryState(k)?.isInvalidated
-    applyChanges(qc, [{ seq: 1, kind: 'pulse_event', id: 'pev_2', action: 'created', at: '' }])
+    applyChanges(qc, [{ seq: 1, type: 'pulse_event', id: 'pev_2', action: 'created', at: 0 }])
     expect(stale(pulseKeys.head('', ''))).toBe(true)
     expect(stale(pulseKeys.recent)).toBe(true)
     expect(stale(pulseKeys.event('pev_1'))).toBe(false)
     expect(stale(pulseKeys.ruleList)).toBe(false)
-    applyChanges(qc, [{ seq: 2, kind: 'pulse_rule', id: 'rul_1', action: 'updated', at: '' }])
+    applyChanges(qc, [{ seq: 2, type: 'pulse_rule', id: 'rul_1', action: 'updated', at: 0 }])
     expect(stale(pulseKeys.ruleList)).toBe(true)
     expect(stale(pulseKeys.status)).toBe(true)
   })

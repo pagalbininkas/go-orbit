@@ -12,7 +12,8 @@ limits, web UI serving, the command line, password hashing, TOTP, logging and re
 go-x jobs, and upgrades the SQLite driver to modernc.org/sqlite 1.64. Stage C moves the HTTP middleware, the
 listeners, the health endpoints and the metrics onto go-x httpmw, httpserver, health and metrics. Stage E seals stored
 secrets with go-x keyring. Stage D moves the API errors onto go-x apperr and humakit, and the MCP server onto go-x
-mcpserver: **the format of API errors changes** (below). Stored passwords, authenticator secrets and recovery codes keep working.
+mcpserver: **the format of API errors changes** (below). Stage F moves the event outbox and the change feed behind live
+updates onto go-x outbox and changefeed. Stored passwords, authenticator secrets and recovery codes keep working.
 
 **The first start converts the migrations table** and, by default, writes a `.pre-<version>.bak` copy first. Going back
 to 0.4 or older after that is not supported: restore a backup made before the upgrade
@@ -67,6 +68,16 @@ the new version works.
 
 ### Changes to check
 
+- **Live updates** (`GET /api/v1/watch`) have a new format, asked for with `?live=1` or `?after=<seq>`: `type` instead of
+  `kind`, `at` in Unix milliseconds, `scope`, and the events `position`, `gap` and `end`. Without these parameters the
+  stream keeps the 0.4 format, so tabs open during the upgrade go on updating; a later version removes that.
+- An open live stream follows a changed role at once: a user who loses `automations.manage` is no longer told about
+  webhook deliveries, and one who gains it is. Before, the role at the start of the stream counted.
+- The tables `event_outbox` and `changes` have new columns, which matters only if you read the database yourself. Waiting
+  and failed events keep their ids and order.
+- Log messages about events that could not be published now come from go-x: `outbox: publish failed, will retry` and
+  `outbox: message dead-lettered` replace `events.publish_failed` and `events.publish_gave_up`, with `id` instead of
+  `event_id`. A publish that shutdown interrupts no longer counts as a failed attempt.
 - A 429 answer also has a `Retry-After` header, and a 405 answer under `/api/v1` has an error body and `Allow`.
 - MCP: tools carry the `idempotentHint` and `openWorldHint` annotations and `mcpserver/class` and `mcpserver/permission`
   in `_meta`. An answer over 8 MiB is a `too_large` tool error. A failed resource read gives the status only.

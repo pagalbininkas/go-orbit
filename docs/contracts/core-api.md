@@ -358,20 +358,38 @@ an equality for the complement: `!(labels.x == "a")` also matches items without 
 
 ## Live changes
 
-`GET /watch` (SSE, browser session only: tokens get 403, use list-items with `sort=updated_at:desc`). Each event:
-`id: 123`, `event: change`, `data: {"seq":123,"kind":"item","id":"itm_…","action":"created|updated|deleted","at":"…"}`.
-Kinds are lowercase words (`[a-z_]{1,32}`); clients ignore kinds they do not know. Sent today: item,
-attachment, view, label_key, person, pulse_rule, pulse_event (a new Pulse event log row, `pulse.md`), reminder
+`GET /watch` (SSE, browser session only: tokens get 403, use list-items with `sort=updated_at:desc`) is a go-x
+changefeed stream. The client says where to start:
+
+- `?live=1`: at the newest change. The first event is `position` with `{"seq":123}`, to resume from.
+- `?after=123`: with the first change after 123. Anything but a non-negative integer is a 422.
+
+Events:
+
+- `id: 123`, `event: change`,
+  `data: {"seq":123,"at":1796720400000,"scope":"usr_…","type":"item","id":"itm_…","action":"created|updated|deleted"}`.
+  `at` is in Unix milliseconds. `scope` is the user a private change belongs to, absent when everyone is told.
+- `event: gap`, `data: {"after":12,"oldest":40}`: changes after 12 are no longer in the feed (it keeps 7 days), or the
+  database was restored from an older backup. The client refetches everything; the stream goes on with change 40, so the
+  position to resume from is 39.
+- `event: end`, `data: {"reason":"unauthenticated"}`: the session is signed out, revoked or expired, or its user
+  disabled. The stream closes. The reason is `error` when the session could not be checked: reconnect.
+
+Types are lowercase words; clients ignore types they do not know. Sent today: item,
+attachment, view, view_folder, label_key, person, pulse_rule, pulse_event (a new Pulse event log row, `pulse.md`), reminder
 (created, updated — rescheduled, snoozed, fired — and deleted; visible like its item), notification_prefs (the
 caller's own preferences changed; `id` is the user id), telegram_link (the caller's chat linked or unlinked),
 push_subscription (the caller's browser subscribed, re-subscribed or unsubscribed), calendar_account (the caller's
-calendar accounts) and webhook_delivery (queued, claimed, retried, delivered or dead; only to users with
-`automations.manage`, decided when the stream starts; pruned deliveries are not announced). A user receives
+calendar accounts) and webhook_delivery (queued, claimed, retried, delivered or dead; only to users who hold
+`automations.manage` when the change is sent; pruned deliveries are not announced). A user receives
 changes to objects they can see, plus changes that made an object invisible to them (an item turned private,
-a view unshared) so they can drop it. The change carries no content: refetch the object (or list) it names. A `ready` event is sent first with the current `seq`.
-`Last-Event-ID` (or `?last_event_id=`) resumes; when that id is older than the retained feed (7 days), a `reset`
-event tells the client to refetch everything and the stream continues from the newest change. A `: ping` comment
-is sent every 25 s. The stream ends when the server shuts down; clients reconnect (`retry: 3000`).
+a view unshared) so they can drop it. The change carries no content: refetch the object (or list) it names.
+A comment is sent every 25 s. The stream ends when the server shuts down; clients reconnect.
+
+A request with neither `live=1` nor `after` gets the stream of Orbit 0.4, for tabs that were open during the
+upgrade: `ready` with `{"seq":123}` first, `change` with `kind` instead of `type` and `at` as RFC 3339 text,
+`reset` instead of `gap`, and no `end`. It resumes from `Last-Event-ID` or `?last_event_id=`. Do not build on it: a
+later version removes it.
 
 ## Link previews
 

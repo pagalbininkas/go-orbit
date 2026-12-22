@@ -13,8 +13,8 @@ import (
 
 	"github.com/aurimasniekis/go-orbit/internal/apptest"
 	"github.com/aurimasniekis/go-orbit/internal/auth"
-	"github.com/aurimasniekis/go-orbit/internal/changes"
 	"github.com/aurimasniekis/go-orbit/internal/query"
+	"github.com/aurimasniekis/go-x/changefeed"
 )
 
 // sharedTree is ann's tree in the sharing tests:
@@ -170,16 +170,9 @@ func TestFolderShareRecipientRules(t *testing.T) {
 // the recipient's ETag.
 func TestFolderShareLifecycle(t *testing.T) {
 	e, x := newSharedTree(t)
-	ctx := context.Background()
-	feed := func() []changes.Change {
-		list, err := changes.Visible(ctx, e.App.DB.R, x.bobID, false, 0, 500)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return list
-	}
-	has := func(list []changes.Change, kind, id string) bool {
-		return slices.ContainsFunc(list, func(c changes.Change) bool { return c.Kind == kind && c.ID == id })
+	feed := func() []changefeed.Change { return visibleChanges(t, e, x.bobID, false) }
+	has := func(list []changefeed.Change, kind, id string) bool {
+		return slices.ContainsFunc(list, func(c changefeed.Change) bool { return c.Type == kind && c.ID == id })
 	}
 	if !has(feed(), "view_folder", x.family.ID) {
 		t.Fatal("bob's feed misses the share")
@@ -208,7 +201,7 @@ func TestFolderShareLifecycle(t *testing.T) {
 	}
 	before := len(feed())
 	x.ann.MustDo(http.MethodPut, "/view-folders/"+x.family.ID, map[string]any{"name": "Family"}, 200, nil, "If-Match", "*")
-	if after := feed(); len(after) <= before || after[len(after)-1].Kind != "view_folder" || after[len(after)-1].ID != x.family.ID {
+	if after := feed(); len(after) <= before || after[len(after)-1].Type != "view_folder" || after[len(after)-1].ID != x.family.ID {
 		t.Fatal("bob's feed misses the unshare")
 	}
 	x.bob.MustDo(http.MethodGet, "/view-folders", nil, 200, &list)

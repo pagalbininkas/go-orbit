@@ -21,7 +21,7 @@ func getRemItem(t *testing.T, c *apptest.Client, id string) remItem {
 
 func firedEvents(t *testing.T, e *apptest.Env) []map[string]any {
 	t.Helper()
-	rows, err := e.App.DB.R.Query(`SELECT subject, payload FROM event_outbox WHERE type = 'orbit.reminder.fired.v1' ORDER BY seq`)
+	rows, err := e.App.DB.R.Query(`SELECT subject, payload FROM event_outbox WHERE type = 'orbit.reminder.fired.v1' ORDER BY rowid`)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -92,8 +92,8 @@ func (s *StatusSource) Status(ctx context.Context) (*PulseIntegration, error) {
 		}
 	}
 	var pending, published, failed sql.NullInt64
-	if err := s.DB.R.QueryRowContext(ctx, `SELECT sum(published_at IS NULL AND failed_at IS NULL), sum(published_at IS NOT NULL),
-		sum(failed_at IS NOT NULL) FROM event_outbox`).Scan(&pending, &published, &failed); err != nil {
+	if err := s.DB.R.QueryRowContext(ctx, `SELECT sum(published_at IS NULL AND dead_at IS NULL), sum(published_at IS NOT NULL),
+		sum(dead_at IS NOT NULL) FROM event_outbox`).Scan(&pending, &published, &failed); err != nil {
 		return nil, err
 	}
 	st.Outbox = OutboxCounts{Pending: int(pending.Int64), Published: int(published.Int64), Failed: int(failed.Int64)}

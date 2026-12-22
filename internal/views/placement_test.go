@@ -178,7 +178,7 @@ func TestViewPlacementSharedIsPerUser(t *testing.T) {
 		t.Fatalf("no-op: %+v %v", same, err)
 	}
 	// The recipient's changes are private to them in the change feed.
-	if n := e.scalar(t, `SELECT count(*) FROM changes WHERE id = ? AND owner_id = 'usr_bob' AND visibility = 'private'`, v.ID); n != "2" {
+	if n := e.scalar(t, `SELECT count(*) FROM changes WHERE id = ? AND scope = 'usr_bob'`, v.ID); n != "2" {
 		t.Fatalf("bob's change rows: %s", n)
 	}
 }
@@ -197,7 +197,7 @@ func TestViewMoveIntoSharedFolderIsAnnounced(t *testing.T) {
 		t.Fatal(err)
 	}
 	vis := func() string {
-		return e.scalar(t, `SELECT visibility FROM changes WHERE kind = 'view' AND id = ? ORDER BY seq DESC LIMIT 1`, v.ID)
+		return e.scalar(t, `SELECT CASE scope WHEN '' THEN 'household' ELSE 'private' END FROM changes WHERE type = 'view' AND id = ? ORDER BY seq DESC LIMIT 1`, v.ID)
 	}
 	if got := vis(); got != "household" {
 		t.Fatalf("move in: %s", got)
@@ -222,7 +222,7 @@ func TestViewMoveIntoSharedFolderIsAnnounced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := e.scalar(t, `SELECT visibility FROM changes WHERE kind = 'view' AND id = ?`, created.ID); got != "household" {
+	if got := e.scalar(t, `SELECT CASE scope WHEN '' THEN 'household' ELSE 'private' END FROM changes WHERE type = 'view' AND id = ?`, created.ID); got != "household" {
 		t.Fatalf("create inside: %s", got)
 	}
 }

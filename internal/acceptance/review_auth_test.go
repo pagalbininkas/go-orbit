@@ -148,7 +148,7 @@ func TestWatchEndsWhenSessionRevoked(t *testing.T) {
 	e := start(t)
 	c := e.SignIn("admin", apptest.AdminPassword)
 	s := openWatch(t, c)
-	if ev := s.next(); ev.Event != "ready" {
+	if ev := s.next(); ev.Event != "position" {
 		t.Fatalf("first event %+v", ev)
 	}
 	c.MustDo(http.MethodPost, "/auth/sign-out", nil, 204, nil)

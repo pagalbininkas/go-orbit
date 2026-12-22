@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { applyChanges } from './watch-sync'
 import type { ChangeEvent } from './watch'
 
-const ev = (kind: string, id = 'x_1'): ChangeEvent => ({ seq: 1, kind, id, action: 'updated', at: '2026-12-08T09:00:00Z' }) as ChangeEvent
+const ev = (type: string, id = 'x_1'): ChangeEvent => ({ seq: 1, type, id, action: 'updated', at: 1796720400000 })
 
 /** invalidated runs applyChanges on a client holding `keys` and returns the keys that became stale. */
 function invalidated(keys: readonly (readonly unknown[])[], changes: ChangeEvent[]): string[] {

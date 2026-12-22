@@ -54,7 +54,7 @@ func pulseEnv(t *testing.T, sink events.Sink, opts ...apptest.Option) *apptest.E
 
 func outboxTypes(t *testing.T, e *apptest.Env) []string {
 	t.Helper()
-	rows, err := e.App.DB.R.Query(`SELECT type FROM event_outbox ORDER BY seq`)
+	rows, err := e.App.DB.R.Query(`SELECT type FROM event_outbox ORDER BY created_at, rowid`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestPulseDeduplicatesRetriedIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	var id, subject string
-	_ = e.App.DB.R.QueryRow(`SELECT id, subject FROM event_outbox ORDER BY seq DESC LIMIT 1`).Scan(&id, &subject)
+	_ = e.App.DB.R.QueryRow(`SELECT id, subject FROM event_outbox ORDER BY rowid DESC LIMIT 1`).Scan(&id, &subject)
 	dup, err := sink.Publish(t.Context(), subject, "orbit.item.created.v1", json.RawMessage(`{}`), id, time.Now())
 	if err != nil || !dup {
 		t.Fatalf("republish with the same id not deduplicated: dup=%v err=%v", dup, err)

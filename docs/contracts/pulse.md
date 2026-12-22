@@ -130,7 +130,7 @@ edited and dry-run, and status says `not_connected`.
 ```
 
 The payload is kept up to `events.pulse.log_payload_bytes` (default 16 KiB; `0` keeps none). A prune job keeps
-the newest `events.pulse.log_keep` rows (default 1000). New rows appear on `GET /watch` as kind `pulse_event` for
+the newest `events.pulse.log_keep` rows (default 1000). New rows appear on `GET /watch` as type `pulse_event` for
 the owner.
 
 ## Dry run

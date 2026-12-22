@@ -82,6 +82,18 @@ Authenticators, webhooks, calendars and push keep working.
 - The `.bak` copies, and backups made by 0.4 and older, still hold authenticator secrets in the clear. Delete the
   copies once the new version works, and keep older backups private.
 
+### From 0.4 and older: events and live updates
+
+Two migrations rebuild the event outbox and the change feed, after the `.pre-<version>.bak` copy. Nothing needs to be
+done:
+
+- Events that wait for Pulse are published after the upgrade, in the same order and with the same ids. An event that was
+  sent just before the old version stopped, and not yet recorded as sent, is sent again with its id; Pulse drops the
+  repeat within its deduplication window. Failed events are kept.
+- Queued webhook deliveries are not touched: body, event id and signature stay the same.
+- Open tabs reconnect and catch up on what changed during the upgrade. A tab still on the 0.4 web UI keeps getting live
+  updates until it is reloaded.
+
 ### From 0.4 and older: `?`, `#` or `%` in `database.path`
 
 Versions after 0.4 refuse such a path ([configuration.md](configuration.md#database-path)). If yours has one, your data

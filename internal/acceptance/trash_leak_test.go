@@ -490,7 +490,7 @@ func TestTrashedItemLeaksNowhere(t *testing.T) {
 		t.Errorf("webhook delivery of a trashed item: %q", s)
 	}
 	var n int
-	if err := db.R.QueryRow(`SELECT count(*) FROM changes WHERE kind = 'webhook_delivery' AND id = ? AND seq > ?`, f.deliveryID, seq).Scan(&n); err != nil || n == 0 {
+	if err := db.R.QueryRow(`SELECT count(*) FROM changes WHERE type = 'webhook_delivery' AND id = ? AND seq > ?`, f.deliveryID, seq).Scan(&n); err != nil || n == 0 {
 		t.Errorf("no webhook_delivery change for the dead delivery: %d %v", n, err)
 	}
 }

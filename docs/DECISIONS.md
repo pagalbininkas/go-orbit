@@ -242,7 +242,8 @@ that knows the user's location asks.
 
 ### Outbox for events
 **Decision.** Events are written to an outbox in the change's transaction and published to Pulse afterwards, in
-commit order, with the same event id on every retry. Subjects are `evt.orbit.<entity>.<action>.<id>`, types
+commit order, with the same event id on every retry. go-x outbox publishes by creation time, so an event is never
+stamped earlier than one that already waits. Subjects are `evt.orbit.<entity>.<action>.<id>`, types
 `orbit.<entity>.<action>.v<N>`.
 **Why.** An event exists exactly when its change committed, and a Pulse outage never blocks a request.
 **Rejected.** Publishing inside the request.
@@ -369,6 +370,8 @@ the page and the service worker under a lock. A stale edit is dropped with a not
 
 ### Live updates carry no content
 **Decision.** `GET /api/v1/watch` sends change notices (kind, id, action). The client refetches what a notice names.
+Who is told is checked for each change against the user's role and the item's mentions at that moment, not when the
+stream opened.
 **Why.** Visibility is checked by the ordinary read path, so the stream cannot leak content.
 **Rejected.** Pushing full objects over the stream.
 
