@@ -307,7 +307,7 @@ func (s *Service) matches(ctx context.Context, tx *store.Tx, now time.Time, item
 	if err != nil {
 		// Saved filters are validated; one that stopped compiling never fires.
 		tx.AfterCommit(func() { s.Log.WarnContext(ctx, "webhooks.when_invalid", "person_id", t.ID, "err", err) })
-		return false, nil
+		return false, nil //nolint:nilerr // logged after the commit
 	}
 	var n int
 	err = tx.QueryRowContext(ctx, `SELECT count(*) FROM items i WHERE i.id = ? AND (`+w.SQL+`)`, append([]any{itemID}, w.Args...)...).Scan(&n)
