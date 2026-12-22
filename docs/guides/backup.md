@@ -64,12 +64,22 @@ The user in the image is 65532, so the mounted directory must be writable by it.
 The restore refuses while a server is running. `orbit serve` (and `orbit demo`) holds an exclusive lock on
 `<database.path>.lock` for as long as it runs; `restore` and `migrate` take the same lock and fail when it is held.
 The lock goes away with the process, so a crash leaves nothing to clean up. Do not delete the file while Orbit
-runs. The lock needs Linux or macOS. It does not reach across machines, so stop a server on another host yourself
-when the database is on a network file system.
+runs. A server of an older release takes no such lock (before an upgrade, `serve` and `migrate` look for one; see
+[upgrade.md](upgrade.md#upgrade)), so on Linux and macOS `restore` also asks the operating
+system whether another process holds SQLite's lock on the database file, without opening the database. Neither check
+reaches across machines, so stop a server on another host yourself when the database is on a network file system.
 
-The restore moves the current files aside (`<path>.replaced-<UTC timestamp>`), then installs the backup's
-database, secret key and attachment directory. Nothing is deleted. Remove the `.replaced-*` copies once the
-restored server works.
+On Windows, stop the server before you restore. There is no lock file there, and `restore` can only check by opening
+the database with SQLite. That check refuses a sound database that a server has open, but when the file is damaged
+SQLite cannot tell whether it is in use, and the restore goes on.
+
+The restore keeps the current files under new names (`<path>.replaced-<UTC timestamp>`), then installs the backup's
+database, secret key and attachment directory. The database is `<database.path>` and its `-wal` and `-shm` files;
+each one that exists is kept, also when the others are missing. A current database that is corrupt or is not a
+database at all is kept the same way. On Linux and macOS the files are renamed, so their contents do not change. On
+Windows they are copied before the check opens the database, and the originals are removed after it passes, so the
+disk needs room for that copy. If a restore fails part way, the message names what was already moved or copied.
+Remove the `.replaced-*` files once the restored server works.
 
 - If the manifest lists a secret key or attachment files whose companions are missing, the restore stops before
   replacing anything.

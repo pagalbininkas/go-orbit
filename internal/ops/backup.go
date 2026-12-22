@@ -142,8 +142,9 @@ func Verify(ctx context.Context, path string) (int64, error) {
 }
 
 // Restore installs the backup at src as the database at dst. The current
-// database files are renamed to <dst>.replaced-<timestamp>[-wal|-shm]; the
-// new name is returned. It refuses while a server is running.
+// database files are kept as <dst>.replaced-<timestamp>[-wal|-shm]; that name,
+// without a suffix, is returned when any file was kept, also with an error. It
+// refuses while a server is running.
 func Restore(ctx context.Context, src, dst string) (string, error) {
 	release, err := store.Lock(dst)
 	if err != nil {
@@ -158,17 +159,16 @@ func restoreDatabase(ctx context.Context, src, dst string) (string, error) {
 	if _, err := Verify(ctx, src); err != nil {
 		return "", fmt.Errorf("verify backup: %w", err)
 	}
-	if err := assertNotInUse(dst); err != nil {
-		return "", err
-	}
-	var moved string
-	if _, err := os.Stat(dst); err == nil {
-		moved = fmt.Sprintf("%s.replaced-%s", dst, time.Now().UTC().Format("20060102T150405Z"))
-		for _, suf := range []string{"", "-wal", "-shm"} {
-			if err := os.Rename(dst+suf, moved+suf); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return "", fmt.Errorf("move current database aside: %w", err)
-			}
+	old := fmt.Sprintf("%s.replaced-%s", dst, time.Now().UTC().Format("20060102T150405Z"))
+	// A rename replaces an existing file: never one an earlier restore kept.
+	for _, suf := range databaseFiles {
+		if _, err := os.Lstat(old + suf); !errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("%s already exists or cannot be checked; try the restore again", old+suf)
 		}
+	}
+	moved, err := setAside(ctx, dst, old)
+	if err != nil {
+		return moved, err
 	}
 	tmp := dst + ".restoring"
 	_ = os.Remove(tmp)
@@ -181,25 +181,11 @@ func restoreDatabase(ctx context.Context, src, dst string) (string, error) {
 	return moved, nil
 }
 
-// assertNotInUse refuses to restore over a database another connection has
-// open, for a process that does not take the lock of store.Lock (an older
-// server, an admin command). In WAL mode BEGIN EXCLUSIVE alone succeeds
-// beside an idle connection; with locking_mode=EXCLUSIVE it needs the file to
-// itself.
-func assertNotInUse(path string) error {
-	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	db, err := store.OpenFile(path, "_pragma=busy_timeout(0)")
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	if _, err := db.Exec(`PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT;`); err != nil {
-		return fmt.Errorf("database %s is in use; stop the server before restoring: %w", path, err)
-	}
-	return nil
-}
+// databaseFiles are the suffixes of the files that hold a database. Each one is
+// kept when it exists, with or without the others: a -wal left behind without
+// its main file may hold the only copy of recent data, and SQLite would apply
+// it to the restored database.
+var databaseFiles = []string{"", "-wal", "-shm"}
 
 func copyFile(src, dst string) error {
 	in, err := os.Open(src) //nolint:gosec // operator-supplied path

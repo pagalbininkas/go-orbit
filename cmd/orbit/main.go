@@ -218,6 +218,9 @@ func cmdServe(args []string, stderr io.Writer) error {
 		return err
 	}
 	defer func() { _ = release() }() // after a.Close: deferred calls run last in, first out
+	if err := waitUnused(ctx, l.cfg.Database.Path, serveUpgradeWait, l.log); err != nil {
+		return err
+	}
 	a, err := app.New(ctx, l.cfg, appOptions(l))
 	if err != nil {
 		return err
@@ -275,6 +278,9 @@ func cmdMigrate(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	defer func() { _ = release() }()
+	if err := waitUnused(context.Background(), l.cfg.Database.Path, 0, l.log); err != nil {
+		return err
+	}
 	a, err := app.New(context.Background(), l.cfg, appOptions(l))
 	if err != nil {
 		return err

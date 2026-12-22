@@ -132,6 +132,11 @@ the new version works.
 
 ### Fixes
 
+- Before an upgrade, `serve` and `migrate` now check on Linux and macOS whether another process has the database open,
+  such as a running server of 0.4.1 or older, which takes no lock. `serve` waits up to 30 seconds and then refuses;
+  `migrate` refuses at once. Windows has no such check: stop the old server yourself.
+- `orbit admin` says that a file which is not an Orbit database is not one, instead of that it needs an upgrade, and
+  names `orbit migrate` when it cannot read a database.
 - `orbit admin` no longer upgrades an existing database: with migrations pending, or secrets of 0.4 and older not yet
   sealed, it refuses and changes nothing, so a command from a newer version cannot break a server that still runs. It
   leaves re-sealing and the `VACUUM` to `serve` and `migrate`. Orbit 0.4.1 and older hold no database lock: stop them
@@ -139,6 +144,12 @@ the new version works.
 - `orbit restore` no longer replaces the database under a running server that happens to be idle. `serve` and
   `demo` now hold a lock on `<database.path>.lock`, and `restore` and `migrate` refuse while it is held. A second
   server on the same database refuses to start.
+- `orbit restore` over a corrupt current database no longer fails with "is in use". The damaged file is kept
+  (`.replaced-*`) and the backup is installed. On Windows, stop the server first: there a damaged database that a
+  server still has open is not detected.
+- `orbit restore` keeps a `-wal` or `-shm` file left without its database, instead of applying the old `-wal` to
+  the restored one, and checking whether the database is in use no longer deletes a `-wal`.
+- `orbit restore` no longer reports attachment files or a secret key as moved when the rename failed.
 - Offline cache: a quick reload after a change no longer keeps showing the old list (for example, an item restored
   from the Trash missing from Anytime). Restored lists show at once and are fetched again.
 - Offline cache: a list whose refetch failed (the server cannot be reached) stays in the stored copy with its last

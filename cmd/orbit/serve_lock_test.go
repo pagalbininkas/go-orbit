@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/aurimasniekis/go-orbit/internal/store"
 )
 
 // TestRestoreRefusesWhileServeRuns runs serve as a real process: an idle server
@@ -88,5 +90,19 @@ func TestRestoreRefusesWhileServeRuns(t *testing.T) {
 	}
 	if out, errs, code := runCLI(t, "restore", bak); code != 0 || !strings.Contains(out, "restored "+db) {
 		t.Fatalf("restore after stop: %d %s %s", code, out, errs)
+	}
+}
+
+// TestDemoTakesLock: demo is a server too, so it holds the database's lock.
+func TestDemoTakesLock(t *testing.T) {
+	dir := t.TempDir()
+	release, err := store.Lock(filepath.Join(dir, "orbit.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = release() }()
+	_, errs, code := runCLI(t, "demo", "--data-dir", dir, "--listen", "127.0.0.1:0")
+	if code != 1 || !strings.Contains(errs, "orbit.db.lock") {
+		t.Fatalf("demo on a locked database: %d %s", code, errs)
 	}
 }

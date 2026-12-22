@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"os"
@@ -35,14 +36,6 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	if _, err := db.W.ExecContext(ctx, `UPDATE settings SET value='after' WHERE key='k'`); err != nil {
 		t.Fatal(err)
 	}
-	// Restore must refuse while the database is open for writing.
-	if _, err := db.W.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Restore(ctx, bak, path); err == nil {
-		t.Fatal("restore over a locked database must fail")
-	}
-	_, _ = db.W.ExecContext(ctx, `ROLLBACK`)
 	db.Close()
 
 	moved, err := Restore(ctx, bak, path)
@@ -60,29 +53,6 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	var v string
 	if err := db.R.QueryRowContext(ctx, `SELECT value FROM settings WHERE key='k'`).Scan(&v); err != nil || v != "before" {
 		t.Fatalf("restored value %q %v", v, err)
-	}
-}
-
-// TestRestoreRefusesIdleDatabase: a connection that holds no lock of ours and
-// runs no transaction (an older server, idle) still stops a restore.
-func TestRestoreRefusesIdleDatabase(t *testing.T) {
-	ctx := context.Background()
-	dir := t.TempDir()
-	path := filepath.Join(dir, "orbit.db")
-	db, err := store.Open(ctx, store.Options{Path: path, Migrations: migrations.Main()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	bak := filepath.Join(dir, "b.db")
-	if _, err := Backup(ctx, path, bak, "test"); err != nil {
-		t.Fatal(err)
-	}
-	if moved, err := Restore(ctx, bak, path); err == nil || !strings.Contains(err.Error(), "in use") {
-		t.Fatalf("restore over an open database: moved %q, err %v", moved, err)
-	}
-	if err := db.Ping(ctx); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -147,6 +117,52 @@ func TestBackupRestoreKeepsViewFolders(t *testing.T) {
 	}
 	if after != before || !strings.Contains(after, "vfd_family:usr_bob:vfd_bobs:2:4") {
 		t.Fatalf("restored folders differ:\nbefore %s\nafter  %s", before, after)
+	}
+}
+
+// TestRestoreOverDamagedDatabase: a current database SQLite cannot read is
+// what a restore is for. It is moved aside byte for byte.
+func TestRestoreOverDamagedDatabase(t *testing.T) {
+	ctx := context.Background()
+	src := filepath.Join(t.TempDir(), "orbit.db")
+	db, err := store.Open(ctx, store.Options{Path: src, Migrations: migrations.Main()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bak := filepath.Join(t.TempDir(), "b.db")
+	if _, err := Backup(ctx, src, bak, "test"); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	good, err := os.ReadFile(bak)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The header stays valid, the schema on the first page does not.
+	corrupt := bytes.Clone(good)
+	copy(corrupt[100:4096], bytes.Repeat([]byte{0xa5}, 4096))
+
+	for name, damaged := range map[string][]byte{
+		"not a database": bytes.Repeat([]byte("garbage "), 1024),
+		"corrupt":        corrupt,
+		"truncated":      good[:len(good)/2],
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "orbit.db")
+			if err := os.WriteFile(path, damaged, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			moved, err := Restore(ctx, bak, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if kept, err := os.ReadFile(moved); err != nil || !bytes.Equal(kept, damaged) {
+				t.Fatalf("damaged database not kept as it was: %q %v", moved, err)
+			}
+			if _, err := Verify(ctx, path); err != nil {
+				t.Fatalf("restored database: %v", err)
+			}
+		})
 	}
 }
 

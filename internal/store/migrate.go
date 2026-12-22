@@ -179,6 +179,8 @@ func legacyStatus(ctx context.Context, q Execer, migs []sqlmigrate.Migration) (*
 	return st, nil
 }
 
+var errNoMigrations = errors.New("no " + migrationsTable + " table: not an Orbit database")
+
 // recorded returns the applied migrations, oldest first, from the migrations
 // table and the one kept from before sqlmigrate. Reading both makes the
 // answer right for either format and for a database whose adoption was
@@ -199,7 +201,7 @@ func recorded(ctx context.Context, q Execer) ([]sqlmigrate.Record, error) {
 		from += "SELECT version, name, applied_at FROM " + t
 	}
 	if from == "" {
-		return nil, errors.New("no " + migrationsTable + " table: not an Orbit database")
+		return nil, errNoMigrations
 	}
 	return Query(ctx, q, func(sc Scanner) (sqlmigrate.Record, error) {
 		var r sqlmigrate.Record

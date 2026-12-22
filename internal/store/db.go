@@ -68,7 +68,7 @@ func Open(ctx context.Context, o Options) (*DB, error) {
 		o.Readers = 4
 	}
 	if o.NoUpgrade && o.Migrations != nil {
-		if err := checkUpgraded(ctx, o.Path, o.Migrations); err != nil {
+		if err := CheckUpgraded(ctx, o.Path, o.Migrations); err != nil {
 			return nil, err
 		}
 	}

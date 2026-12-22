@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,11 +16,45 @@ import (
 // second process.
 const runMainEnv = "ORBIT_TEST_RUN_MAIN"
 
+// holdEnv makes the test binary hold the database at its value open and idle,
+// as an older server does (no lock of store.Lock), until stdin closes. A
+// separate process is needed: the lock query does not see the caller's own
+// locks.
+const holdEnv = "ORBIT_TEST_HOLD_DB"
+
 func TestMain(m *testing.M) {
 	if os.Getenv(runMainEnv) == "1" {
 		os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 	}
+	if path := os.Getenv(holdEnv); path != "" {
+		if err := hold(path); err != nil {
+			_, _ = os.Stderr.WriteString(err.Error() + "\n")
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	os.Exit(m.Run())
+}
+
+func hold(path string) error {
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	var n int
+	if _, err := db.Exec(`PRAGMA journal_mode = WAL`); err != nil {
+		return err
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM sqlite_master`).Scan(&n); err != nil {
+		return err
+	}
+	if _, err := os.Stdout.WriteString("ready\n"); err != nil {
+		return err
+	}
+	_, err = io.Copy(io.Discard, os.Stdin)
+	return err
 }
 
 func runCLI(t *testing.T, args ...string) (string, string, int) {
