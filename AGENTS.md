@@ -35,7 +35,7 @@ the visual system in `docs/design/DESIGN.md`.
 - Services: `items`, `labels`, `views`, `attachments`, `people`, `webhooks`, `reminders`, `notify`, `push`,
   `telegram`, `calendar`, `rules` (Pulse rules), `events` (outbox, Pulse connection), `links`, `changes`, `audit`.
 - `internal/query` (filter → SQL), `internal/parse` (capture grammar; vectors in `testdata/parse-vectors.json`).
-- `internal/auth`, `internal/authapi`; `internal/platform` (`clock`, `ids`, `netpolicy`, `ratelimit`, `reqmeta`,
+- `internal/auth`, `internal/authapi`; `internal/platform` (`ids`, `netpolicy`, `ratelimit`, `reqmeta`,
   `secretbox`); `internal/store`, `internal/config`, `internal/obs`, `internal/ops` (backup).
 - Tests: `internal/acceptance` (black-box, `apptest.Start`), `internal/pulsetest` (embedded NATS), `web/e2e`.
 - `web`: the React UI, built into `internal/webui/dist` and embedded.
@@ -44,6 +44,8 @@ the visual system in `docs/design/DESIGN.md`.
   `api/openapi.yaml` at build time. `site/.vitepress/config.mts` maps the relative links between docs to site pages.
 
 ## Conventions
+- Shared building blocks come from `github.com/aurimasniekis/go-x` modules, tagged versions only (no `replace`, no
+  pseudo-versions): clock, ulid, backoff, ratelimit, spa, cli, auth/password, auth/otp, logger, redact.
 - Go 1.27, stdlib first; tests with stdlib `testing`, table-driven `t.Run`, `httptest`, fake clock,
   `apptest.Start`. No testify, cobra, ORM or sqlc.
 - Migrations: append-only `migrations/main/<17-digit timestamp>_<snake>_up.sql`; never edit a shipped one.

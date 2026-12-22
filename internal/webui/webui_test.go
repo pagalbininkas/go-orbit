@@ -53,6 +53,13 @@ func TestHashedAssetsAreImmutable(t *testing.T) {
 	}
 }
 
+func TestOtherFilesAreCachedForAnHour(t *testing.T) {
+	rec := get(t, newHandler(testFS()), "/icons/icon-192.png")
+	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "public, max-age=3600" {
+		t.Fatalf("status %d, Cache-Control %q", rec.Code, rec.Header().Get("Cache-Control"))
+	}
+}
+
 func TestClientRoutesFallBackToIndex(t *testing.T) {
 	h := newHandler(testFS())
 	for _, p := range []string{"/", "/today", "/views/diy", "/settings/security"} {

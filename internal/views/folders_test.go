@@ -14,9 +14,9 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/changes"
 	"github.com/aurimasniekis/go-orbit/internal/domain"
 	"github.com/aurimasniekis/go-orbit/internal/events"
-	"github.com/aurimasniekis/go-orbit/internal/platform/clock"
 	"github.com/aurimasniekis/go-orbit/internal/store"
 	"github.com/aurimasniekis/go-orbit/migrations"
+	"github.com/aurimasniekis/go-x/clock"
 )
 
 type folderEnv struct {

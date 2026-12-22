@@ -8,8 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pquerna/otp"
-	"github.com/pquerna/otp/totp"
+	"github.com/aurimasniekis/go-x/auth/otp"
 
 	"github.com/aurimasniekis/go-orbit/internal/audit"
 )
@@ -32,15 +31,20 @@ func (s *Service) StartTOTPEnrollment(ctx context.Context, userID string) (*TOTP
 	if u.TOTPEnabled {
 		return nil, ErrTOTPAlreadyEnabled
 	}
-	key, err := totp.Generate(totp.GenerateOpts{Issuer: "Orbit", AccountName: u.Username, SecretSize: 20, Algorithm: otp.AlgorithmSHA1})
+	raw, err := authenticator.NewSecret(nil)
+	if err != nil {
+		return nil, err
+	}
+	secret := otp.EncodeSecret(raw)
+	uri, err := authenticator.URI(raw, "Orbit", u.Username)
 	if err != nil {
 		return nil, err
 	}
 	if _, err := s.db.W.ExecContext(ctx, `INSERT INTO totp_enrollments(user_id, secret, created_at) VALUES (?, ?, ?)
-		ON CONFLICT(user_id) DO UPDATE SET secret = excluded.secret, created_at = excluded.created_at`, userID, key.Secret(), ms(s.now())); err != nil {
+		ON CONFLICT(user_id) DO UPDATE SET secret = excluded.secret, created_at = excluded.created_at`, userID, secret, ms(s.now())); err != nil {
 		return nil, err
 	}
-	return &TOTPEnrollment{Secret: key.Secret(), OTPAuthURL: key.URL()}, nil
+	return &TOTPEnrollment{Secret: secret, OTPAuthURL: uri}, nil
 }
 
 // ConfirmTOTPEnrollment verifies a code against the pending secret, enables
@@ -144,27 +148,19 @@ func normalizeRecovery(c string) string {
 	return strings.ToLower(strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSpace(c)))
 }
 
-// totpPeriod is the TOTP time step in seconds.
-const totpPeriod = 30
+// authenticator is the TOTP setting: 6 digits, 30-second steps, one step of
+// clock skew either way, 20-byte secrets.
+var authenticator otp.TOTP
 
-// totpStep checks code against the time steps around now (one step of
-// clock skew either way) and returns the step it matched.
+// totpStep checks code against the time steps around now and returns the step
+// it matched. The replay guard is useTOTPStep, so every step of the window is
+// accepted here.
 func totpStep(secret, code string, now time.Time) (int64, bool) {
-	code = strings.ReplaceAll(strings.TrimSpace(code), " ", "")
-	if len(code) != 6 || secret == "" {
+	raw, err := otp.DecodeSecret(secret)
+	if err != nil {
 		return 0, false
 	}
-	cur := now.Unix() / totpPeriod
-	found, match := int64(0), false
-	for _, step := range []int64{cur - 1, cur, cur + 1} {
-		want, err := totp.GenerateCodeCustom(secret, time.Unix(step*totpPeriod, 0).UTC(),
-			totp.ValidateOpts{Period: totpPeriod, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1})
-		// Check every step so timing does not reveal which one matched.
-		if err == nil && subtle.ConstantTimeCompare([]byte(want), []byte(code)) == 1 && !match {
-			found, match = step, true
-		}
-	}
-	return found, match
+	return authenticator.Verify(raw, strings.TrimSpace(code), now, 0)
 }
 
 // useTOTPStep records step as the user's last accepted TOTP step, or fails

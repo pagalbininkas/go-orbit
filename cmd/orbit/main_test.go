@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -43,5 +45,45 @@ func TestConfigCheckReportsAllProblems(t *testing.T) {
 	_, errs, code := runCLI(t, "config", "check")
 	if code != 78 || !strings.Contains(errs, "log.level") || !strings.Contains(errs, "ORBIT_HTTP_READ_TIMEOUT") {
 		t.Fatalf("%d %s", code, errs)
+	}
+}
+
+func TestUsageMistakesExit2(t *testing.T) {
+	for name, args := range map[string][]string{"no command": nil, "unknown command": {"frobnicate"}} {
+		t.Run(name, func(t *testing.T) {
+			out, errs, code := runCLI(t, args...)
+			if code != 2 || out != "" || !strings.Contains(errs, "Usage: orbit <command>") {
+				t.Fatalf("%d out=%q err=%q", code, out, errs)
+			}
+		})
+	}
+	if _, errs, code := runCLI(t, "frobnicate"); code != 2 || !strings.HasPrefix(errs, "orbit: unknown command \"frobnicate\"\n\n") {
+		t.Fatalf("%d %q", code, errs)
+	}
+}
+
+// A configuration error exits 78 from a feature file's command too.
+func TestExtraCommandConfigErrorExits78(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("ORBIT_LOG_LEVEL", "loud")
+	_, errs, code := runCLI(t, "admin", "set-password", "--username", "owner")
+	if code != 78 || !strings.HasPrefix(errs, "orbit: ") || !strings.Contains(errs, "log.level") {
+		t.Fatalf("%d %q", code, errs)
+	}
+}
+
+func TestHealthcheckAndVersion(t *testing.T) {
+	status := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+	defer srv.Close()
+	if out, errs, code := runCLI(t, "healthcheck", "--url", srv.URL); code != 0 || out != "ok\n" {
+		t.Fatalf("%d out=%q err=%q", code, out, errs)
+	}
+	status = http.StatusServiceUnavailable
+	if out, errs, code := runCLI(t, "healthcheck", "--url", srv.URL); code != 1 || out != "" || !strings.HasPrefix(errs, "orbit: ") {
+		t.Fatalf("%d out=%q err=%q", code, out, errs)
+	}
+	if out, _, code := runCLI(t, "version"); code != 0 || out != version+"\n" {
+		t.Fatalf("%d %q", code, out)
 	}
 }

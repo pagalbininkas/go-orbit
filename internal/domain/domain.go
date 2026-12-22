@@ -14,8 +14,8 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/auth"
 	"github.com/aurimasniekis/go-orbit/internal/changes"
 	"github.com/aurimasniekis/go-orbit/internal/events"
-	"github.com/aurimasniekis/go-orbit/internal/platform/clock"
 	"github.com/aurimasniekis/go-orbit/internal/store"
+	"github.com/aurimasniekis/go-x/clock"
 )
 
 // NotFoundError names the missing object kind.

@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/aurimasniekis/go-orbit/internal/domain"
-	"github.com/aurimasniekis/go-orbit/internal/platform/clock"
 	"github.com/aurimasniekis/go-orbit/internal/store"
 	"github.com/aurimasniekis/go-orbit/migrations"
+	"github.com/aurimasniekis/go-x/clock"
 )
 
 // countingSender records how often each notification was sent.

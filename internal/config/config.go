@@ -118,7 +118,7 @@ type Storage struct {
 
 // Auth configures sign-in, sessions and OIDC.
 type Auth struct {
-	PasswordMinBytes       int           `yaml:"password_min_bytes" desc:"Minimum password length in bytes. No composition rules apply."`
+	PasswordMinBytes       int           `yaml:"password_min_bytes" desc:"Minimum password length in characters, not bytes. No composition rules apply."`
 	PasswordLogin          bool          `yaml:"password_login" desc:"Allow password sign-in. When false and OIDC is enabled, the sign-in page redirects to the OIDC provider."`
 	RequireTOTP            bool          `yaml:"require_totp" desc:"Require every user to enrol TOTP before reaching protected pages."`
 	SessionIdleTimeout     time.Duration `yaml:"session_idle_timeout" desc:"Sign out a session after this much inactivity."`

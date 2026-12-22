@@ -69,16 +69,18 @@ func rateKeyUser(username string) string { return "u:" + strings.ToLower(strings
 // not count against the budget).
 func (s *Service) reserve(ctx context.Context, username string) (refund func(), err error) {
 	uk, ak := rateKeyUser(username), "a:"+reqmeta.RateKey(reqmeta.From(ctx).IP)
-	if ok, wait := s.acct.Allow(uk); !ok {
+	refundUser, wait, ok := s.acct.Reserve(uk)
+	if !ok {
 		return nil, RateLimitedError{RetryAfter: wait}
 	}
-	if ok, wait := s.addr.Allow(ak); !ok {
-		s.acct.Refund(uk, 1)
+	refundAddr, wait, ok := s.addr.Reserve(ak)
+	if !ok {
+		refundUser()
 		return nil, RateLimitedError{RetryAfter: wait}
 	}
 	return func() {
-		s.acct.Refund(uk, 1)
-		s.addr.Refund(ak, 1)
+		refundUser()
+		refundAddr()
 	}, nil
 }
 

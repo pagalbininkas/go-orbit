@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"math/rand/v2"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -63,8 +62,9 @@ type Service struct {
 	o      Options
 	client *http.Client
 	tokens *tokenCache
-	// Jitter returns the backoff multiplier (0.8-1.2; tests may fix it).
-	Jitter func() float64
+	// Rand supplies the ±20% jitter of retry delays: a number in [0, 1), where
+	// 0.5 leaves the delay unchanged. Nil uses math/rand; tests may fix it.
+	Rand func() float64
 }
 
 // New creates the service.
@@ -78,8 +78,7 @@ func New(d domain.Deps, o Options) *Service {
 	if o.Timeout <= 0 {
 		o.Timeout = 20 * time.Second
 	}
-	return &Service{Deps: d, o: o, client: o.Policy.Client(o.Timeout), tokens: &tokenCache{},
-		Jitter: func() float64 { return 0.8 + rand.Float64()*0.4 }} //nolint:gosec // jitter, not security
+	return &Service{Deps: d, o: o, client: o.Policy.Client(o.Timeout), tokens: &tokenCache{}}
 }
 
 // GoogleConfigured reports whether Google accounts can be connected.

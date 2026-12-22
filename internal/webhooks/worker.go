@@ -14,6 +14,7 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/domain"
 	"github.com/aurimasniekis/go-orbit/internal/platform/ids"
 	"github.com/aurimasniekis/go-orbit/internal/store"
+	"github.com/aurimasniekis/go-x/backoff"
 )
 
 // Retry schedule: BaseDelay doubles after each failed attempt (with ±20 %
@@ -143,12 +144,8 @@ func (s *Service) attempt(ctx context.Context, c claimed) error {
 const errInTrash = "the item is in the trash"
 
 func (s *Service) backoff(attempts int, retryAfter time.Duration) time.Duration {
-	d := MaxDelay
-	if attempts <= 20 {
-		d = min(BaseDelay<<(attempts-1), MaxDelay)
-	}
-	d = time.Duration(float64(d) * s.Jitter())
-	return min(max(d, retryAfter), MaxDelay)
+	p := backoff.Policy{Base: BaseDelay, Max: MaxDelay, Jitter: 0.2, JitterMode: backoff.JitterSymmetric}
+	return min(max(p.Delay(attempts, s.Rand), retryAfter), MaxDelay)
 }
 
 func (s *Service) finish(ctx context.Context, c claimed, r result, disabled bool) error {

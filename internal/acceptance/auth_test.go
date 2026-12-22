@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pquerna/otp/totp"
+	"github.com/aurimasniekis/go-x/auth/otp"
 
 	"github.com/aurimasniekis/go-orbit/internal/app"
 	"github.com/aurimasniekis/go-orbit/internal/apptest"
@@ -37,6 +37,18 @@ func TestSignInRateLimitedPerAccount(t *testing.T) {
 	}
 	e.Clock.Advance(e.Cfg.Auth.SignInRateWindow)
 	e.SignIn("admin", apptest.AdminPassword)
+}
+
+func TestSignInAuditKeepsSessionID(t *testing.T) {
+	e := apptest.Start(t)
+	var n int
+	if err := e.App.DB.R.QueryRow(`SELECT count(*) FROM audit_log WHERE action = 'auth.sign_in'
+		AND json_extract(details, '$.session_id') IN (SELECT id FROM sessions)`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n == 0 {
+		t.Fatal("no sign-in audit entry names its session")
+	}
 }
 
 func TestSessionWritesNeedCSRF(t *testing.T) {
@@ -71,7 +83,11 @@ func TestRequiredTOTPBlocksUntilEnrolled(t *testing.T) {
 	}
 	var enr struct{ Secret string }
 	e.Admin.MustDo(http.MethodPost, "/auth/totp/enroll", nil, 200, &enr)
-	code, _ := totp.GenerateCode(enr.Secret, e.Clock.Now())
+	secret, err := otp.DecodeSecret(enr.Secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := otp.TOTP{}.Code(secret, otp.TOTP{}.Step(e.Clock.Now()))
 	var codes struct {
 		RecoveryCodes []string `json:"recovery_codes"`
 	}

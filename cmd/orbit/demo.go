@@ -19,7 +19,7 @@ import (
 	"github.com/aurimasniekis/go-orbit/internal/auth"
 	"github.com/aurimasniekis/go-orbit/internal/config"
 	"github.com/aurimasniekis/go-orbit/internal/obs"
-	"github.com/aurimasniekis/go-orbit/internal/platform/clock"
+	"github.com/aurimasniekis/go-x/clock"
 )
 
 // Demo credentials are for the offline demo instance only (also used by the

@@ -7,12 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pquerna/otp"
-	"github.com/pquerna/otp/totp"
+	"github.com/aurimasniekis/go-x/auth/otp"
 
-	"github.com/aurimasniekis/go-orbit/internal/platform/clock"
 	"github.com/aurimasniekis/go-orbit/internal/store"
 	"github.com/aurimasniekis/go-orbit/migrations"
+	"github.com/aurimasniekis/go-x/clock"
 )
 
 const testPassword = "correct horse battery"
@@ -110,11 +109,11 @@ func enableTOTP(t *testing.T, s *Service, clk *clock.Fake, ctx context.Context, 
 
 func code(t *testing.T, secret string, at time.Time) string {
 	t.Helper()
-	c, err := totp.GenerateCodeCustom(secret, at, totp.ValidateOpts{Period: 30, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1})
+	raw, err := otp.DecodeSecret(secret)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c
+	return authenticator.Code(raw, authenticator.Step(at))
 }
 
 func TestSecondFactorBurstStaysWithinLimit(t *testing.T) {

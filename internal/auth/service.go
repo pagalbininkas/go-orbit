@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/aurimasniekis/go-orbit/internal/obs"
-	"github.com/aurimasniekis/go-orbit/internal/platform/clock"
 	"github.com/aurimasniekis/go-orbit/internal/platform/ratelimit"
 	"github.com/aurimasniekis/go-orbit/internal/store"
+	"github.com/aurimasniekis/go-x/clock"
 )
 
 // Options configure the service.
@@ -49,8 +49,8 @@ type Service struct {
 	o       Options
 	log     *slog.Logger
 	metrics *obs.Metrics
-	acct    *ratelimit.Limiter
-	addr    *ratelimit.Limiter
+	acct    *ratelimit.Bucket
+	addr    *ratelimit.Bucket
 	oidc    *oidcClient
 	// userCreated runs inside the transaction that creates a user.
 	userCreated []func(ctx context.Context, tx *sql.Tx, now time.Time, u User) error

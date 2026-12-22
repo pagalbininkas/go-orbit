@@ -48,7 +48,7 @@ storage:
   max_upload_bytes: 104857600
 
 auth:
-  # Minimum password length in bytes. No composition rules apply.
+  # Minimum password length in characters, not bytes. No composition rules apply.
   password_min_bytes: 12
   # Allow password sign-in. When false and OIDC is enabled, the sign-in page redirects to the OIDC provider.
   password_login: true
